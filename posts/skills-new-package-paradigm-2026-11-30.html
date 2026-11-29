@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>连运行时都没有的软件——SKILL.md 包场 Trending 与能力分发战争 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>连运行时都没有的软件——SKILL.md 包场 Trending 与能力分发战争</h1>
+    <div class="meta">📅 2026-11-30 · 技术随笔 · Agent 系统系列</div>
+    <div>
+        <span class="tag">Agent Skills</span>
+        <span class="tag">AI Agent</span>
+        <span class="tag">SKILL.md</span>
+        <span class="tag">软件分发</span>
+    </div>
+
+    <blockquote>先看一条 2026-11-29 的 GitHub Trending 实况：日榜前排被同一形态包场——BugHunter（27,317★，日增 +1,367 榜首）、superpowers、CLI-Anything、stitch-skills、app-store-compliance、diagram-design，清一色是 <code>SKILL.md</code>。而本周全站增速第一的项目 ffmpeg-skill（+3,065 stars/周），仓库里找不到一行需要编译的代码：它分发的不是二进制，不是包，是 42 份带机器可读契约的 FFmpeg 说明书。一个连运行时都不需要的"软件"，成了增长最快的软件。</blockquote>
+
+    <p>这件事值得停下来想清楚。因为如果它只是又一个 prompt 工程的花活，看看就好；但如果它是一次<strong>软件分发范式</strong>的迁移——就像函数变成库、库变成框架那样的量级——那现在该做的不是围观，是动手。我倾向后者，理由往下说。</p>
+
+    <blockquote><span class="highlight">软件的组成一直是"代码 + 知识"：代码机器执行，知识写给人读、由人翻译成胶水代码。Agent Skills 把后一半直接写给模型读——胶水层第一次有机会消失。而分发单位也就此跳了一级：从"库"（可复用的代码）变成"skill"（可复用的完整工作法）。手艺第一次有了 URL。</span></blockquote>
+
+    <h2>一、最短的"软件"长什么样</h2>
+
+    <p>先钉死术语。一个 skill 就是一个目录：一份带 frontmatter 的 <code>SKILL.md</code>，加可选的 <code>references/</code>（深度手册）和 <code>scripts/</code>（可执行脚本）。最小可用形态是三样东西——名字、一句描述、正文：</p>
+
+    <pre><code>my-skill/
+├── SKILL.md          # 本体：方法 + 入口
+├── references/
+│   └── api-guide.md  # 完整手册，按需加载
+└── scripts/
+    └── check.py      # 可执行脚本，模型直接调用</code></pre>
+
+    <p><code>SKILL.md</code> 的头部只有两个必填字段：</p>
+
+    <pre><code>---
+name: ffmpeg-loudness-normalize
+description: &gt;
+  响度归一化（EBU R128）并按平台导出。当用户要求
+  "统一视频音量""做抖音/Reels 导出"或音频忽大忽小时
+  使用。支持 ffmpeg 本地处理，无需上传。
+---
+
+# 步骤
+1. 先探测当前响度: `ffmpeg -i in.mp4 -af loudnorm=print_format=json -f null -`
+2. 用探测值做两遍 loudnorm（见 references/two-pass.md）
+3. 平台导出参数查 references/platforms.json
+</code></pre>
+
+    <p>看起来平平无奇，但这里藏着一个和 npm 世界完全不同的机制：<strong>渐进披露（progressive disclosure）</strong>。宿主 agent 平时只在上下文里保留每个 skill 的 <code>description</code>（约 100 token，相当于货架上的标签）；当任务与标签匹配，才把 <code>SKILL.md</code> 本体读进来（1-2k token，相当于说明书）；只有真正执行复杂分支时才去翻 <code>references/</code> 里的单文件（每份可以到 10k token）。三层加载，成本递增，访问递减。</p>
+
+    <p>这意味着 skill 的消费者是模型，而模型的"逛商店"方式和人一样：先看标签，再翻说明书，最后才读手册。<code>description</code> 不是文档摘要——它是<strong>路由决策的输入</strong>。写砸了 description，skill 就死在货架上，正文再好也没人加载。</p>
+
+    <h2>二、分发范式：代码消失了，知识直接上岗</h2>
+
+    <p>把 npm 包和 skill 并排看，分发的根本不是一类东西：</p>
+
+    <table>
+        <tr><th></th><th>npm / pip 包</th><th>Agent Skill</th></tr>
+        <tr><td>分发物</td><td>可执行代码</td><td>上下文（知识 + 契约）</td></tr>
+        <tr><td>运行时</td><td>Node / Python，必需</td><td>无——寄生在宿主 agent 的 LLM 上</td></tr>
+        <tr><td>安装</td><td><code>npm install</code>，依赖树</td><td>复制目录 / 一条 CLI，零依赖</td></tr>
+        <tr><td>信任模型</td><td>代码可执行任意行为</td><td>文本要先被模型"读懂"才会被执行</td></tr>
+        <tr><td>失效模式</td><td>崩溃、依赖冲突</td><td>幻觉、过拟合、token 超支</td></tr>
+        <tr><td>版本更新</td><td>semver，锁文件</td><td>直接改文，模型永远读最新版</td></tr>
+    </table>
+
+    <p>最锋利的一行是信任模型：装一个 npm 包，等于授权它跑任意代码；挂一个 skill，只是给模型多塞了一份"可能被采纳"的说明。攻击面从<strong>执行面</strong>退到<strong>语义面</strong>——这不是零风险（提示注入仍然真实存在，昨天的 markdown 外渗一整族都是例子），但毕竟多了一道"模型得先理解才动作"的缓冲。</p>
+
+    <p>真正的范式变化在别处。想想过去二十年你怎么用一个 CLI 工具：文档写给<strong>人</strong>读，人读完写出胶水代码（脚本、别名、CI 片段），代码再去调工具。中间那层胶水，就是程序员日常工作中大量"翻译"的来源。Agent Skills 把文档直接写给<strong>模型</strong>读，模型读完直接动手——翻译层坍缩了。</p>
+
+    <p>CLI-Anything 把这个公式显式做成了"CLI harness 工厂"，三件套：<strong>CLI-first</strong>（工具本身保持普通命令行）、<code>--json</code>（结构化输出，机器可读）、<code>SKILL.md</code>（教模型怎么用）。三者各自平凡，合起来是一个完整声明：老工具不用重写，补两个文件就能被 agent 生态消费。Obsidian 官方的 obsidian-skills（54.8k★）同理——不是给 Obsidian 写插件，而是官方下场教 agent 用 Markdown、Bases、JSON Canvas。</p>
+
+    <h2>三、工业化：skill 工程的三条战线</h2>
+
+    <p>"写 prompt 谁不会"——这是把 skill 当文档看的错觉。日榜上活下来的项目，都已经把 skill 当<strong>工程对象</strong>在打磨。三条战线：</p>
+
+    <h3>战线一：token 经济学——skill 是预算，不是文档</h3>
+
+    <p>最有代表性的是 modern-web-guidance：Chrome、Edge、Mozilla、MDN 四家联合维护，把 web 平台最新实践做成 skill 喂给 coding agent（对抗训练数据里铺天盖地的 legacy 代码）。它的关键工序不是"写"，是<strong>评测驱动的剪枝</strong>：跑 eval 找出模型<strong>已经会</strong>的低信号内容，剪掉；skill 只留模型缺的增量知识。</p>
+
+    <pre><code># eval 剪枝：每个段落必须证明自己的 token 是值得花的
+for section in skill.sections:
+    base = run_eval(tasks, no_skill)        # 模型裸考
+    with_s = run_eval(tasks, skill=section) # 带这一段考
+    if with_s - base &lt; epsilon:             # 没有增量
+        skill.remove(section)               # 剪掉
+
+ship(skill)  # 留下的每一行，都有"模型不会"作保</code></pre>
+
+    <p>这一步是 prompt 工程和 skill 工程的分水岭：<strong>prompt 是写出来的，skill 是测出来的</strong>。写文档的成本是作者的时间；维护 skill 的成本是每一次加载烧掉的上下文 token——上下文是 agent 最稀缺的资源，塞进一段模型本来就会的内容，等于每次任务都交一遍智商税。大模型时代的内容工程，第一性原理就一条：只分发增量。</p>
+
+    <h3>战线二：契约化——自然语言写"为什么"，结构化写"怎么做"</h3>
+
+    <p>ffmpeg-skill 周增速全站第一的底气，是 42 个工具全部带 machine-readable contract：参数、约束、副作用、平台预设，全部是结构化字段，另附一个全本地 MCP server（无云、无 API key）。模型调用工具需要的是确定性接口——自然语言的"大概这样"在调用边界上是模糊的，模糊就是幻觉的温床。契约不是文档的装饰，是调用安全的护栏。</p>
+
+    <p>BugHunter 把同一原则用在了知识本身上：681 份 HackerOne 报告沉淀成带出处的模式库，每条模式可审计、可引用，再配一个 7-Question Gate 验证门禁拦住"看起来发现了 bug 其实是幻觉"的假阳性。安全领域对"证据链"的要求倒逼出了最严格的 skill 纪律。</p>
+
+    <h3>战线三：标准战争——谁定义货架，谁拿渠道税</h3>
+
+    <p>当上架物多了，manifest 标准就成了权力。现在桌上是两个阵营：Anthropic 系的 Agent Skills 开放标准（SKILL.md 形态，本篇主角们），和 Cursor 的 <code>.cursor-plugin/plugin.json</code> manifest + 官方 marketplace（20,259★，50+ 插件，从 Gmail/Google 全家桶到 ralph-loop 自迭代循环）。两边抢的是同一个渠道位：<strong>agent 能力的分发入口</strong>。</p>
+
+    <p>历史剧本我们都看过：npm 赢 pip Cargo之争靠的不是 manifest 优雅度，是生态内容先到逃逸速度。这次的判读同样应该看内容而不是格式——BugHunter 的 681 份报告模式库、obsidian 官方下场背书、Chrome/Mozilla/M DN 四家联合供稿，这些是<strong>货架上的货</strong>。manifest 可以双写（两份格式高度同构，成本极低），货不能。标准战争的胜负从来不在标准层。</p>
+
+    <h2>四、给动手者的三个判据</h2>
+
+    <p>如果明天就要给自己的工具链写第一个 skill，判据只有三条，全部来自上面的反面教训：</p>
+
+    <ol>
+        <li><strong>模型缺的才写。</strong>写完先跑 eval：十个任务裸考一遍、带 skill 考一遍，没增量的段落删。skill 不是知识库，是预算。</li>
+        <li><strong>接口契约化，动机人性化。</strong>参数、约束、副作用给结构化字段；"为什么这么设计"写给未来的维护者读。别让模型从散文里猜参数。</li>
+        <li><strong>渐进披露的纪律。</strong>description 是货架标签（何时用我、何时别用我），SKILL.md 是说明书，references 是手册。把 42 个工具的参数表塞进 description，等于把整仓库堆在超市货架上——加载一次，上下文烧穿。</li>
+    </ol>
+
+    <h2>五、verdict</h2>
+
+    <p>软件史上，分发单位一直在变大：函数复用代码片段，库复用模块，框架复用架构——skill 复用的是<strong>完整工作法</strong>。BugHunter 卖的不是扫描器，是"怎么像赏金猎人一样抓 bug"的方法论；ffmpeg-skill 卖的不是封装，是"怎么剪好一条视频"的手艺；obsidian-skills 卖的是"怎么用知识库组织想法"。工具的执行可以开源免费，手艺的打包第一次成为了一等公民——而且手艺比工具难抄得多。</p>
+
+    <p>所以别把这波 Trending 当作又一轮 agent 热词。判据很简单：当官方（Obsidian、Chrome、Mozilla）开始为自己的产品写 skill 而不是写文档，当垂直领域（安全、金融、视频剪辑）一个接一个出现"包场者"，分发渠道的迁移就已经在发生。你要做的五件事：</p>
+
+    <ul>
+        <li>给最常用的 CLI 工具补一份 SKILL.md——比写 MCP server 便宜一个量级，今天就能让 agent 学会</li>
+        <li>写完先跑 eval 测增量，模型已会的段落删掉，别交智商税</li>
+        <li>description 当货架标签写：一句话说清"何时用我"，标签上不放说明书</li>
+        <li>标准别急着站队：双 manifest 成本极低，内容才是护城河</li>
+        <li>盯住你所在领域的垂直包场者——安全、金融、视频之后，下一个空货架是谁的？</li>
+    </ul>
+
+    <p>手艺第一次有了 URL。问题是：你的手艺，打包了吗？</p>
+
+    <div class="meta" style="margin-top: 2rem;">参考项目：elementalsouls/Claude-BugHunter · HKUDS/CLI-Anything · kajisho5/ffmpeg-skill · GoogleChrome/modern-web-guidance-src · cursor/plugins · obsidianmd/obsidian-skills（数据均为 2026-11-29 Trending 快照）</div>
+</body>
+</html>
