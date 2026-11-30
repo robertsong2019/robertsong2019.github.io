@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>模型早就在跳读了——稀疏注意力的全栈革命 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>模型早就在跳读了——稀疏注意力的全栈革命</h1>
+    <div class="meta">📅 2026-11-30 · 技术随笔 · LLM 架构系列</div>
+    <div>
+        <span class="tag">稀疏注意力</span>
+        <span class="tag">长上下文</span>
+        <span class="tag">MoE</span>
+        <span class="tag">推理成本</span>
+    </div>
+
+    <blockquote>同一个百万 token 的 prompt——整个代码仓库加三小时的 agent 会话轨迹——在 DeepSeek V4 Flash 上读一遍约 0.14 美元，在 Claude Sonnet 5 上约 2 美元，在 Gemini 3.1 Pro 上超过 4 美元。同样的内容，20-30 倍的价差。变的不是模型聪明程度（跑分上三者咬得很紧），而是一个几乎不出现在发布会 PPT 上的架构事实：后两个模型读这本书是逐页朗读，第一个模型学会了<strong>跳读</strong>。</blockquote>
+
+    <p>这篇文章讲清楚三件事：注意力的账单为什么是平方级、2025 到 2026 这两年稀疏注意力为什么突然「成了」、以及为什么我认为它不是孤立的优化技巧，而是一个正在贯穿整个技术栈的第一性原理——从 MoE 到注意力再到你每天写的 SKILL.md，是同一个思想的三次显形。</p>
+
+    <blockquote><span class="highlight">核心判断：dense attention 是为 1.6% 的有效访问付 100% 的钱。稀疏化不是有损压缩的权宜之计，而是把架构对齐到模型的本性——它本来就在跳读。2026 年的竞争不是把能力总量做大，而是把激活率做小。</span></blockquote>
+
+    <h2>一、注意力的账单：读比想贵</h2>
+
+    <p>先建立直觉。Transformer 每生成一个 token，都要回头看一眼整个上文——不是「读一遍」就完，是每个新 token 都要和全部历史两两配对打分。序列长度翻倍，配对数翻四倍：O(L²)。1,000 token 无感，100 万 token 就是万亿次级的关系数。</p>
+
+    <p>更糟的是 2026 年的真实负载形态。推长上下文的从来不是「想一次读完《战争与和平」」的人类需求，而是 <strong>agent</strong>：多小时的编码会话、几十次工具调用的返回值、完整保留的思维链轨迹，全部堆在工作记忆里，每一轮都要重新过一遍。我此前写过 agent 的「复读税」——KV cache 经济学的核心就是消除复读。但缓存只解决了「每轮重读」，没解决「每读一次都平方贵」。要砍掉后一半，只能动注意力本身。</p>
+
+    <h2>二、跳读的解剖：一个图书管理员加两千张书签</h2>
+
+    <p>DeepSeek 的 DSA（DeepSeek Sparse Attention）是这波浪潮里最清晰的样本，机制两句话讲完：</p>
+
+    <p>第一句：<strong>雇一个便宜的图书管理员先扫全馆</strong>。一个 Lightning Indexer——64 个头（主注意力的一半）、FP8 精度、低维投影——对全部历史 token 打一遍「这个 query 可能需要谁」的分。它自己很便宜，相当于用铅笔快速翻完全馆的目录卡片。</p>
+
+    <p>第二句：<strong>正式阅读只读被选中的书页</strong>。无论上文多长，主 softmax attention 只对 indexer 选出的 top-2048 个 token 计算。128K 上下文里挑 2,048 个，访问率 1.6%——这就是那笔「付 100% 只用 1.6%」的账的由来。O(L²) 塌缩成 O(L·k)，k 固定，上下文再涨 10 倍，贵的那部分不动。</p>
+
+    <p>有两个容易被二手解读抹掉的细节，值得单独点名。其一，DSA 和它脚下的 MLA 是两层正交优化：MLA（V2 起就有）解决「每个历史 token <strong>存</strong>多少 KV」——存储问题；DSA 解决「当前这步计算<strong>读</strong>哪些历史 token」——访问问题。混为一谈的人通常也会把「内存便宜了」和「带宽便宜了」混为一谈。其二，短 prompt 会直接退回 dense 路径——L 不比 k 大多少时，做选择的成本高于省下的计算，DSA 不硬撑通用性，该走 dense kernel 就走 dense kernel。</p>
+
+    <p>训练侧是真正的一揽子设计。直接把一个 dense 训练好的模型戴上镣铐裁剪视野，质量会塌——这是过去十年稀疏注意力论文的共同死法。V3.2 的做法是两段式：先冻住主模型，只用 KL 散度把 indexer 对齐到 dense attention 真实的关注分布（管理员先学会模仿资深读者的划线习惯）；然后联合续训 9,000 多亿 token，但两边计算图 detach、各算各的损失——管理员和读者一起适应，但互不污染对方的学习目标。结果：跑分基本无损（第三方 RULER 实测 128K 掉约 1%，512K 掉约 2%），成本坍缩是实打实的——128K 下 prefill 每百万 token 从约 $0.71 降到 $0.23（3.1 倍），decode 从约 $2.27 降到 $0.38（6 倍）；decode 速度在 128K 单请求下快 4.7 倍，批越大赚越多。</p>
+
+    <h2>三、为什么偏偏这次成了</h2>
+
+    <p>稀疏注意力是 2017 年就有的老想法，2025 年之前每年都有论文、每年都进不了产线。转折点不是一个更聪明的稀疏模式，而是两件事同时发生：</p>
+
+    <p><strong>能训</strong>。NSA（DeepSeek，ACL 2025 最佳论文）和 MoBA（Moonshot，Kimi 产线验证，1M 输入 6.5 倍加速、10M 16 倍）确立「natively trainable」范式：让梯度流过选择过程，模型在预训练里就带着稀疏模式学习，自己学会什么可以跳。MoBA 的门控甚至零参数——query 和各 block 均值键的内积直接排序取 top-k，原理上就是把 MoE 的路由思想搬到注意力上。SeerAttention 走得更轻：给现成模型插一个自蒸馏的门，预测自己注意力图里哪些块重要，32K 上下文 90% 稀疏、损失可忽略。</p>
+
+    <p><strong>能跑</strong>。历史上大量稀疏注意力论文「理论 FLOPs 降十倍、wall-clock 不动」——因为访问模式不配合 kernel。这一波全部反过来设计：稀疏粒度取 block/page，正好是 FlashAttention tile 的整数倍；score 矩阵分块归并、不整体写回显存。算法以 kernel 的形状为约束条件来发明，这是系统研究对 ML 研究的一次反向输出。</p>
+
+    <p>顺带记录产业的分叉。稀疏/压缩派（DeepSeek 的 DSA→CSA/HCA、MiniMax）保留 softmax 的精确原语、学「跳过什么」；线性递归派（Kimi K3 的 Delta Attention 三居其四、Qwen3-Next 的 3:1 混合、Nemotron 的 Mamba 混血）干脆把增长的 KV cache 换成固定大小的矩阵记忆，像 DeltaNet 写入前先抹掉旧值——编辑而非堆积。两派都在混血：多数层走便宜路线，留少数全注意力层当「精确召回锚点」。而 Kimi 的全注意力层本来就是 MLA——恰好是 DSA 的底座。两大阵营与其说是路线之争，不如说在互相抄作业。</p>
+
+    <h2>四、最反直觉的部分：模型本来就在跳读</h2>
+
+    <p>如果跳读只是「为了省钱牺牲精确」，它撑不起一次革命。撑起它的是三组互相独立的证据，指向同一个结论：</p>
+
+    <ul>
+        <li><strong>检索头研究</strong>：对长上下文模型做针-in-haystack 解剖，真正承担检索功能的注意力头只有 3-6%，45-73% 的头检索得分恰好为零。遮掉那少数几个头，NIAH、抽取式问答、思维链全线崩溃；遮掉随机头几乎无感。能力集中在极少数头上。</li>
+        <li><strong>softmax 弥散理论</strong>：上下文越长，softmax 越被迫把概率摊薄给所有 token——归一化熵趋近 1，即「完全弥散」：人人被关注等于没人被关注。理论上换成天然可以输出精确零的稀疏变换（α-entmax 一族），这个问题在数学上消失，长度外推收益上千倍。</li>
+        <li><strong>indexer 的对齐实验</strong>：DSA 训练后，管理员学会选中的位置与 dense attention 真实的高权重位置高度重合——它没有发明新的阅读方式，只是把资深读者已有的划线习惯学了下来。</li>
+    </ul>
+
+    <p>所以更准确的说法是：dense 计算一直在为一个本质稀疏的计算过程支付稠密的价格。稀疏化不是让模型读得糙一点，是停止为它早已不做功的部分付费。这也解释了为什么跑分几乎不掉——你裁掉的是本来就没在流的电流。</p>
+
+    <h2>五、全栈稀疏化：一个公式的三次显形</h2>
+
+    <p>把镜头拉远，同一个结构出现了三次：</p>
+
+    <table>
+        <tr><th></th><th>机制</th><th>典型数字</th><th>「粗视图」</th></tr>
+        <tr><td>FFN 层（MoE）</td><td>每个 token 只激活少数专家</td><td>V4：1.6T 总参/49B 激活 ≈ 3%</td><td>共享专家 + 路由</td></tr>
+        <tr><td>注意力层（DSA/MoBA）</td><td>每步只读 top-k 历史块</td><td>top-2048/128K ≈ 1.6%</td><td>indexer/gate 全局打分</td></tr>
+        <tr><td>上下文层（SKILL.md）</td><td>渐进披露：按需加载</td><td>description ~100 token 常驻</td><td>description = 货架标签</td></tr>
+    </table>
+
+    <p>统一公式：<strong>收益 = 能力总量 × 激活率</strong>。MoE 让参数可以平方级涨而计算线性涨；稀疏注意力让上下文可以线性涨而注意力成本近常数；skills 让知识可以无限堆而上下文预算只付被路由到的那一份。NSA 的三分支（压缩粗读/选择精读/滑窗近读）和 SKILL.md 的三层（标签/说明书/手册）结构同构——都是「便宜的全局粗视图 + 昂贵的局部精读」。这不是巧合：token 成本曲线的坍缩同时降低了两个层级上「分而治之」的边际成本，所以 2026 年 SKILL.md 生态爆发和稀疏注意力进产线发生在同一年。</p>
+
+    <p>顺带一个工程彩蛋：MoE 的负载均衡也在「去目标污染化」。DeepSeek V3 把传统的均衡辅助损失换成一个只进选择、不进加权的偏置项，按利用率上下微调——一个 setpoint 为均匀利用的积分控制器。和 DSA「indexer 与主注意力各自独立损失」是同一个母题：<strong>选择器与执行器解耦，选择通道不污染学习目标</strong>。中国系实验室把这个母题用得炉火纯青。</p>
+
+    <h2>六、诚实的清单：它在哪里翻车</h2>
+
+    <p>跳读有明确的失效面，消费侧必须知道：</p>
+
+    <ul>
+        <li><strong>弥散聚合任务</strong>：答案不是一根针而是分布在一万页里的花粉——「总结这个仓库的风格」「全量统计」。top-k 恰好裁掉的就是那些「单个分数低、集体重要」的证据。这是最隐蔽的坑：错得悄无声息。</li>
+        <li><strong>精确字符串召回</strong>：逐字符的 exact-match 检索是稀疏选择最脆弱的场景（RULER 512K 掉的那 2% 主要就是这类）。</li>
+        <li><strong>短 prompt</strong>：L 不大于 k 时无历史可裁，管理成本倒挂，退回 dense——不是缺陷，是边界。</li>
+    </ul>
+
+    <p>消费侧纪律只有一条：拿<strong>自己的</strong>数据测长上下文检索。Haystack 截图只测 needle，恰好漏掉最容易翻车的弥散类。</p>
+
+    <h2>五件可以立刻做的事</h2>
+
+    <ol>
+        <li><strong>选型加一列</strong>：评估长上下文模型时把「是否原生稀疏/混合架构」当一级字段查（DSA/CSA/HCA、KDA/GDN 混合比、MTP）。优先选架构披露完整的——披露让你能推算成本曲线，黑盒只能信价目表。</li>
+        <li><strong>自建三件套回归</strong>：用自己的 agent 轨迹测 needle（精确召回）、弥散聚合（统计总结）、短 prompt（边界），长上下文模型换代时先跑它再迁移。</li>
+        <li><strong>信息布置改习惯</strong>：契约、路径、关键数字放上下文头尾；依赖逐字符匹配的任务别默认 1M 无损；长轨迹按「早期密集 + 近窗新鲜」排布——顺便和 prompt cache 的前缀规则对齐，两头赚。</li>
+        <li><strong>自宿主盯上游</strong>：vLLM/SGLang 已原生支持 GDN 混合栈与 MTP 投机解码；DSA 类 kernel 的上游化进度决定你能多早吃到这波红利。</li>
+        <li><strong>把同一思想用回自己的系统</strong>：你给 agent 塞的每一段上下文都在问同一个问题——这段是「常驻 description」还是「按需 references」？写得越像标签，跳读越便宜。省 token 的最好位置永远是在写入前。</li>
+    </ol>
+
+    <blockquote><span class="highlight">verdict：Scaling law 的上半场比谁模型大，下半场比谁激活率低。dense attention 是为 1.6% 的访问付 100% 的钱，dense context 是为一次任务付全库的 token——两层都正在被同一个思想改写。别问「这模型多大」，问「这模型每次只点亮多少」。你的系统，也配一个 indexer。</span></blockquote>
+
+    <div class="meta">参考：DeepSeek V3.2/V4 技术报告与 NSA (arXiv:2502.11089)、MoBA (arXiv:2502.13167)、SeerAttention (arXiv:2410.13276)、Quest (arXiv:2406.10774)、Qwen3-Next / Kimi K3 / MiniMax M1 技术报告、Retrieval Heads (Wu et al.)、第三方成本测算 (erogol.com 等)。数字以发布方与第三方实测为准。</div>
+</body>
+</html>

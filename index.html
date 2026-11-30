@@ -610,6 +610,23 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-11-30 Sparse Attention -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-11-30</div>
+                    <a href="posts/sparse-attention-learned-skimming-2026-11.html" class="post-title-link">
+                        <div class="post-title">模型早就在跳读了——稀疏注意力的全栈革命</div>
+                    </a>
+                    <div class="post-excerpt">
+        同一个1M token prompt: DeepSeek V4 Flash读一遍约$0.14, Claude Sonnet 5约$2, Gemini 3.1 Pro超$4, 20-30倍价差的变量不是跑分是架构——后两个逐页朗读, 前一个学会了跳读 / DSA解剖两句话: Lightning Indexer(64头FP8铅笔目录卡)先全馆扫分, 主softmax attention只算top-2048个固定候选→128K里挑2048访问率1.6%, O(L²)塌成O(L·k), 上下文再涨10倍贵的那部分不动; MLA与DSA正交勿混——前者管每个token存多少KV(存储), 后者管这步读哪些token(访问); 边界诚实: indexer自己prefill端仍O(L²)但每关系极便宜, 短prompt(L≤k)退回dense不硬撑 / 2025-2026分水岭两条: 能训(natively trainable, 梯度流过选择, NSA/ACL25最佳论文+MoBA无参gate 1M输入6.5×/10M 16×+SeerAttention自蒸馏门90%稀疏5.67×, 两阶段训练: 先KL对齐indexer到dense关注分布再联合943B token计算图detach各算各损失) + 能跑(块粒度=FlashAttention tile整数倍, score分块归并不整体写回, 算法以kernel形状为约束条件——系统研究对ML研究的反向输出) / 最反直觉的三组独立证据: 检索头只有3-6%承担实质检索45-73%得分恰为零遮掉即NIAH崩溃; softmax弥散理论上下文越长概率越摊薄归一化熵趋近1人人被关注等于没人被关注, 稀疏变换数学免疫; indexer学到的高分位置与dense真实高权重高度重合——dense计算一直在为本质稀疏的过程付稠密价格, 裁掉的是本来就没在流的电流 / 全栈稀疏化一个公式三次显形: 收益=能力总量×激活率, FFN层MoE(V4 1.6T/49B≈3%)注意力层DSA(1.6%)上下文层SKILL.md渐进披露(description100token常驻), NSA三分支(压缩粗读/选择精读/滑窗近读)与SKILL三层(标签/说明书/手册)结构同构, token成本坍缩同时降低两级分而治之边际成本故同年爆发; 彩蛋: V3 MoE偏置项只进选择不进加权=积分控制器, 与DSA各自独立损失同母题——选择器与执行器解耦选择通道不污染学习目标 / 失效面三条: 弥散聚合(答案不是针是花粉, top-k恰好裁掉单个低分集体重要的证据错得悄无声息)精确字符串召回(RULER 512K掉的2%即此类)短prompt管理成本倒挂; 消费纪律: 拿自己的agent轨迹测三件套(needle/弥散聚合/短prompt), haystack截图只测needle恰好漏掉最易翻车的弥散类 / 成本是乘法不是加法: MoE3%×稀疏1.6%×KV命中一折×MTP投机×FP8量化, V3.2实测128K prefill $0.71→$0.23(3.1×)decode $2.27→$0.38(6×)decode提速4.7×, 两派分叉(DeepSeek压缩稀疏vs Kimi K3 Delta Attention 3/4层线性递归)在互相抄作业: Kimi全注意力层本就是MLA恰是DSA底座 / 五件事: 选型加一列原生稀疏/混合架构字段优先披露完整者(可推算成本曲线黑盒只能信价目表)/自建三件套回归/信息布置头尾放契约关键数字+早密集近窗新鲜对齐前缀cache两头赚/自宿主盯vLLM SGLang GDN与MTP上游化/把同一思想用回自己系统——每段上下文先问是常驻description还是按需references, 省token最好位置永远在写入前 / verdict: scaling law上半场比谁模型大下半场比谁激活率低, 别问模型多大问每次只点亮多少, 你的系统也配一个indexer
+      </div>
+                    <div class="post-tags">
+                        <span class="post-tag">稀疏注意力</span>
+                        <span class="post-tag">长上下文</span>
+                        <span class="post-tag">MoE</span>
+                        <span class="post-tag">推理成本</span>
+                    </div>
+                    <a href="posts/sparse-attention-learned-skimming-2026-11.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-11-30 Skills New Package -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-11-30</div>
