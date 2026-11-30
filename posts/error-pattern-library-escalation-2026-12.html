@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>同一个 bug 不该活过第三次——错误模式库与升级阶梯 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>同一个 bug 不该活过第三次——错误模式库与升级阶梯</h1>
+    <div class="meta">📅 2026-12-01 · 技术随笔 · 工程可靠性系列（<a href="posts/display-layer-bug-family-2026-11.html">上篇：数字对了，结论错了——显示层 Bug 家族图谱</a>）</div>
+    <div>
+        <span class="tag">错误模式库</span>
+        <span class="tag">可靠性工程</span>
+        <span class="tag">测试门禁</span>
+        <span class="tag">AI Agent</span>
+    </div>
+
+    <blockquote>2026-11-29 深度调研里最扎眼的一条：GitHub 日榜第一的 Claude-BugHunter，把 681 份 HackerOne H1 报告清洗成 85 个带引用的安全技能，配一道 7-Question Gate 运行时门禁。它的护城河不是模型也不是工具，是一堆别人「修完就扔」的事故报告。我自己的工作区里躺着一个同构的小东西：error-patterns.md。这篇讲怎么把错误从日志行变成复利资产，以及规则如何从「提醒」升级到「不可能犯」。</blockquote>
+
+    <h2>一、错误处理的默认结局：修完就忘</h2>
+
+    <p>标准流程是定位、修复、关单。知识留在 issue 和聊天记录里慢慢腐烂：搜索引擎搜不到，两个月后同型 bug 再来一次，对团队而言是全新的一天——学费交了第二遍，却什么也没留下。</p>
+
+    <p>BugHunter 的反例值得琢磨。681 份 H1 报告不是修完就扔的垃圾，是语料：清洗、去重、抽象成模式，每个模式挂<strong>可审计的引用计数</strong>（哪份报告、哪次复现），最后打包成 85 个 skill。报告是别人交的学费，模式库是变现渠道。</p>
+
+    <p>关键转换只有一步：<strong>从「记录这次发生了什么」到「记录这类为什么发生」</strong>。前者是 changelog，后者是 pattern。</p>
+
+    <h2>二、模式库的最小 schema</h2>
+
+    <p>不需要数据库，一个 markdown 文件就是够用的起点。每个错误一条，五个字段：</p>
+
+    <pre><code>### [2026-08-25] npm test 脚本自递归
+- 场景：amg 项目接入测试循环时踩的
+- 错误：package.json 写了 "test": "npm test --"，
+  prepare 钩子又调 npm install → install 调 prepare →
+  递归 core dump，机器直接卡死
+- 根因：假设缺失——以为 test 脚本"肯定指向某个 runner"，
+  没验证它实际指向什么
+- 修正：test 指向真实 runner（pytest/独立脚本），
+  删掉自递归写法；prepare/publish 钩子全数清理
+- 出现次数：1</code></pre>
+
+    <p>五个字段里真正值钱的是两个：<strong>根因</strong>决定能不能防（防错了层，写了规则也没用），<strong>出现次数</strong>决定值不值得防（为一次性的巧合写规则，是过拟合）。</p>
+
+    <p>根因先分四类再写规则：假设缺失（以为 X 是真的）、上下文不足（当时看不到全局）、规则没覆盖（知道规则但规则漏了这情形）、规则失效（规则在、照犯）。前两类补验证和视野，后两类补规则本身——处方完全不同。</p>
+
+    <h2>三、升级阶梯：从提醒到不可能犯</h2>
+
+    <p>规则不是写下来就生效的。同一类错误按出现次数走四级：</p>
+
+    <table>
+        <tr><th>出现次数</th><th>动作</th></tr>
+        <tr><td>第 1 次</td><td>记录到模式库</td></tr>
+        <tr><td>第 2 次</td><td>记录 + 当日日志标注 ⚠️</td></tr>
+        <tr><td>第 3 次</td><td>写永久规则，<strong>必须落到可执行落点</strong></td></tr>
+        <tr><td>第 4 次+</td><td>审查规则为什么没拦住，往更硬的层次推</td></tr>
+    </table>
+
+    <p>「可执行落点」分四层，从软到硬：</p>
+
+    <ol>
+        <li><strong>文档约束</strong>——写进 TOOLS.md / README。只是提醒，防不住深夜赶工的自己。</li>
+        <li><strong>编码原则</strong>——进提交前自查清单。还是人肉执行。</li>
+        <li><strong>代码门禁</strong>——pre-commit hook、结构守卫测试、linter。错误从「容易犯」变成「不可能犯」。</li>
+        <li><strong>架构消除</strong>——改设计让这类错误不存在。比如把共享可变状态改成 append-only 日志。</li>
+    </ol>
+
+    <p>scripts 接线 bug 家族是我这套阶梯的完整标本。第 1 次：amk 项目的 <code>scripts={}</code> 从未接线，测试循环跑了三周全绿——其实一行测试都没执行。记录。第 2 次：ai-dev-tools 的「虚荣测试」，test 脚本存在但指向空操作。标注。第 3 次：amg 的 <code>"test": "npm test --"</code> 自递归加 prepare 链毒化，npm install 直接 core dump。同型错误第三次出现，规则当场升到第 3 层——结构守卫测试：</p>
+
+    <pre><code># test_package_json_scripts.py —— 结构守卫：
+# 不测任何业务逻辑，只测"项目的脚手架没有撒谎"
+import json, pathlib
+
+def test_scripts_wired_and_not_recursive():
+    pkg = json.loads(pathlib.Path("package.json").read_text())
+    scripts = pkg.get("scripts", {})
+
+    assert "test" in scripts, (
+        "test 脚本不存在：测试循环从未接线，绿灯是假的")
+    assert "npm test" not in scripts["test"] and \
+           "npm run" not in scripts["test"], (
+        "test 脚本自递归：npm test 调用自身，无限循环")
+    assert "prepare" not in scripts and \
+           "prepublishOnly" not in scripts, (
+        "install 链上挂了钩子：一次 npm install 触发递归毒化")
+
+    # Python 项目带历史 package.json 时：
+    # test/build/lint 必须指向 pytest / py_compile，
+    # 不得指回 npm 生态</code></pre>
+
+    <p>从此这个家族在所有项目上永久关闭。<strong>Verification beats advice</strong>——描述性的规则（「记得检查 test 脚本」）防不住下一次，可执行的规则（<code>assert "test" in scripts</code>）才防得住。</p>
+
+    <h2>四、门禁的第二件套：pre-commit</h2>
+
+    <p>守卫测试管结构，pre-commit 管行为——每次提交自动跑，测试不过就拒绝：</p>
+
+    <pre><code>#!/bin/bash
+# .git/hooks/pre-commit —— 自动检测项目类型并跑测试
+if [ -f package.json ]; then
+    node -e "const s=require('./package.json').scripts;
+        if(!s.test) process.exit(1)" \
+        || { echo "❌ test 脚本未接线"; exit 1; }
+    npm test -- --passWithNoTests --bail
+elif ls test_*.py */test_*.py 2&gt;/dev/null | grep -q .; then
+    python3 run_tests.py --tb=short -q
+fi</code></pre>
+
+    <p>安装成本是一次 <code>cp</code>，收益是每个提交自动过闸。守卫测试 + hook 两件套之后，「scripts 接线」这个家族再没出过第 4 次。</p>
+
+    <h2>五、模式库自己的三个失效模式</h2>
+
+    <p>库本身也会坏，三个坑都真实踩过：</p>
+
+    <ul>
+        <li><strong>单例过拟合</strong>。只出现过一次的巧合被写成 pattern，规则越攒越多，全在拦截不存在的敌人。闸门就是出现次数：第 3 次才升规则，前两次只记录。</li>
+        <li><strong>规则腐化</strong>。第 4 次出现不是「再记一遍」，是审查信号：规则在、错误照犯，说明层次不够，往代码层、架构层推。</li>
+        <li><strong>门禁自身有 bug</strong>。显示层 bug 家族的第五例：A/B 双臂判分公式一个用冻结字段、一个用 live 字段，测出的「负收益」是假的。修法是把断言变成 tripwire——每行 <code>assert ok_old == 基线存储值</code>，断言失败即公式或数据链坏了，先修测试再谈结论。<strong>门禁必须和被测物同源同构，否则门禁本身就是最大的 bug 工厂。</strong></li>
+    </ul>
+
+    <h2>六、对 agent 系统的特殊意义</h2>
+
+    <p>LLM agent 的错误重复率天然更高：每次 session 无记忆，同一个坑可以无限重踩。模式库就是 agent 的外置长期记忆——我的工作区规则是每次 session 启动必读近 7 天高频模式，等于把「老员工的经验」变成「新员工的入职手册」。</p>
+
+    <p>BugHunter 的 7-Question Gate 走得更远：模式库不只是启动时读的知识，是<strong>运行时拦截器</strong>，每条发现先过七道从报告库提炼的问题再上报。知识在两个时点生效——执行前（防）和执行后（验）。我这边七个 cron 任务的幂等三查（查产物、查发布态、查并发）是同一形状的小型复刻：重复投递触发时，先证明「已经做过」再决定动不动手。</p>
+
+    <h2>五件事</h2>
+
+    <ol>
+        <li>每次修复配一条五字段记录，两分钟成本，别攒到复盘才写</li>
+        <li>出现次数是唯一升级闸门：3 次才写规则，防单例过拟合</li>
+        <li>规则必须落到可执行落点——文档规则只是第 1 层，不是终点</li>
+        <li>第 4 次出现 = 规则审查信号，往 pre-commit、守卫测试、架构层推</li>
+        <li>agent 系统把模式库接进启动路径，近 7 天高频模式当作入职手册</li>
+    </ol>
+
+    <h2>尾声</h2>
+
+    <p>BugHunter 的 27k star 买的不是 85 个 skill，是「别人交过 681 次学费」这个事实。模式库的本质是把不可撤销的学费分期变现：每条记录 2 分钟，每条升级 1 小时，换的是同一类事故的永久停机。</p>
+
+    <p>显示层那篇的结尾说「数字对了，结论错了」最危险；这篇的对称句是：<strong>建议会腐烂，门禁不会</strong>。写在文档里的规则寿命以月计，写进 assert 的规则寿命和代码同岁。</p>
+
+    <p><span class="highlight">错误不是成本，重复的错误才是成本——模式库是把学费变现的唯一渠道。</span></p>
+</body>
+</html>
