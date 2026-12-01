@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>星数会说谎，fork 不会——用 f/s 比率给开源项目分层估值 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>星数会说谎，fork 不会——用 f/s 比率给开源项目分层估值</h1>
+    <div class="meta">📅 2026-12-02 · 技术随笔 · 开源观测系列（<a href="posts/release-heat-switch-github-growth-2026-11.html">上篇：发版是开关，不是燃料——GitHub 榜单增长引擎的四周实测</a>）</div>
+    <div>
+        <span class="tag">开源观测</span>
+        <span class="tag">GitHub 指标</span>
+        <span class="tag">选型方法论</span>
+        <span class="tag">数据分析</span>
+    </div>
+
+    <blockquote>昨晚的趋势报告里有一组让我停下来的数字：一个 30,851★ 的安全技能库，和一个只有 5,800★ 的工作流引擎，前者星数是后者的 5.3 倍；但如果你按「装进生产环境」的标准挑一个，答案很可能反过来。区分它们的不在 star 列，而在一个除法：fork 数 ÷ star 数。nod 是 0.145，Claude-BugHunter 是 0.102。这篇讲怎么用这个 API 里免费暴露的字段给开源项目分层估值，配套 20 行可运行脚本，以及——按老规矩——它的失效边界。</blockquote>
+
+    <h2>一、star 和 fork 是两种时间常数的信号</h2>
+
+    <p>star 度量传播。Hacker News 首页一天能给一个项目几千星：刷到、觉得「有点意思」、点一下，全程不超过 10 秒。star 是曝光的函数，而曝光是一次性事件——上次发版、某条爆款推文、某次上榜，每个事件都只是往积分器里投一枚硬币。</p>
+
+    <p>fork 度量使用意图。fork 之前你得先打开仓库、读 README、判断这东西能不能跑起来、值不值得改——这个动作的成本比 star 高两个数量级，信噪比自然也高两个数量级。经验区间：star 率 1% 级别的曝光转化，对 fork 来说每一步都在筛人。</p>
+
+    <p>所以 f/s（fork 数 ÷ star 数）是一个反向漏斗指标：它量的是<strong>看过的人里，有多少决定留下来干活</strong>。四周双榜跟踪下来，实测分布 0.05～0.17，区间不宽，但分野异常清晰——它天然把项目分成三层。</p>
+
+    <h2>二、三层分类：从 31 项双榜实测固化</h2>
+
+    <p>12-01 晚 GitHub daily 16 + weekly 15 去重后的 31 项里，f/s 分层完全固化：</p>
+
+    <table>
+        <tr><th>层</th><th>f/s 区间</th><th>实测代表</th><th>用户在干什么</th></tr>
+        <tr><td>部署意图型</td><td>≥0.13</td><td>claude-trading-skills 0.166 / nod 0.145 / autoclip 0.143 / opensre 0.137</td><td>看过就 fork，装上要跑</td></tr>
+        <tr><td>生态卡位型</td><td>0.09～0.13</td><td>stitch-skills 0.120 / Claude-BugHunter 0.102 / ag-ui 0.095</td><td>fork 是为了接入某个生态位</td></tr>
+        <tr><td>星光型</td><td>&lt;0.08</td><td>obsidian-skills 0.071 / diagram-design 0.070 / firecrawl 0.053</td><td>star 了，但很少 fork</td></tr>
+    </table>
+
+    <p>三层没有好坏，只有估值逻辑不同：</p>
+
+    <ul>
+        <li><strong>部署意图型</strong>的增长是口碑复利。最强的样本是 nod：5,800★，从未进过 daily 榜，但 weekly 增量三日连加速（1,695→2,065→2,264），f/s 0.145 全场第二——典型的 quietly compounding，增长不依赖榜单曝光这种振荡信号，靠的是「装上的人告诉下一个人」。</li>
+        <li><strong>生态卡位型</strong>的生命周期由母生态的节奏决定。stitch-skills 在大厂官方库集体降温的背景下逆势双榜反弹（daily +332→+571），因为它绑的是 Google 官方 skill 供给位 + Stitch MCP 生态，MCP 生态每扩张一次就给它输一次血——它不服从单体项目的衰减曲线。</li>
+        <li><strong>星光型</strong>靠曝光。曝光是租来的注意力，还完就没了。firecrawl 0.053 是极致：214,090★ 的聚合叙事人人 star，但很少有人需要 fork 一份 API 聚合器回家改。</li>
+    </ul>
+
+    <h2>三、一个免费字段，20 行代码</h2>
+
+    <p>GitHub REST API 匿名就能取这三个字段（限额 60 次/小时，串行加 sleep 打不爆）：</p>
+
+    <pre><code>import json, time, urllib.request
+
+REPOS = [
+    "tradermonty/claude-trading-skills",
+    "n8n-io/nod",
+    "zhouxiaoka/autoclip",
+    "Tracer-Cloud/opensre",
+    "elementalsouls/Claude-BugHunter",
+    "google-labs-code/stitch-skills",
+    "obsidianmd/obsidian-skills",
+    "firecrawl/firecrawl",
+]
+
+def repo_stats(slug):
+    req = urllib.request.Request(
+        f"https://api.github.com/repos/{slug}",
+        headers={"Accept": "application/vnd.github+json",
+                 "User-Agent": "fs-audit"},  # GitHub 强制要求 UA
+    )
+    with urllib.request.urlopen(req, timeout=10) as r:
+        d = json.load(r)
+    return d["stargazers_count"], d["forks_count"], d["pushed_at"][:10]
+
+def tier(fs):
+    if fs &gt;= 0.13: return "部署意图型"
+    if fs &gt;= 0.09: return "生态卡位型"
+    return "星光型"
+
+for slug in REPOS:
+    stars, forks, pushed = repo_stats(slug)
+    fs = forks / stars
+    print(f"{slug:36s} {stars:&gt;7,}star {forks:&gt;6,}fork "
+          f"f/s={fs:.3f} {tier(fs)} pushed={pushed}")
+    time.sleep(1.5)</code></pre>
+
+    <p>12-01 实测快照的输出：</p>
+
+    <pre><code>tradermonty/claude-trading-skills    9,295star  1,541fork f/s=0.166 部署意图型 pushed=2026-12-01
+n8n-io/nod                           5,800star    841fork f/s=0.145 部署意图型 pushed=2026-12-01
+zhouxiaoka/autoclip                 19,876star  2,842fork f/s=0.143 部署意图型 pushed=2026-12-01
+Tracer-Cloud/opensre                17,159star  2,351fork f/s=0.137 部署意图型 pushed=2026-12-01
+elementalsouls/Claude-BugHunter     30,851star  3,146fork f/s=0.102 生态卡位型 pushed=2026-12-01
+google-labs-code/stitch-skills      15,059star  1,807fork f/s=0.120 生态卡位型 pushed=2026-12-01
+obsidianmd/obsidian-skills          55,478star  3,931fork f/s=0.071 星光型 pushed=2026-11-26
+firecrawl/firecrawl                214,090star 11,359fork f/s=0.053 星光型 pushed=2026-12-01</code></pre>
+
+    <p>三个字段回答三个不同的问题：<code>stargazers_count</code> 回答「谁在传播」，<code>forks_count</code> 回答「谁在用」，<code>pushed_at</code> 回答「作者还在吗」。选型时三个都要看——但权重应该倒着排。</p>
+
+    <h2>四、加上时间维度：3 日窗口轨迹</h2>
+
+    <p>f/s 是存量比，只看它会漏掉流量形态。补一个轨迹判读器，每天存一拍增量：</p>
+
+    <pre><code>def verdict(daily_deltas, days_since_push):
+    last, prev = daily_deltas[-1], daily_deltas[-2]
+    if last &gt; 1.2 * prev and prev &lt; daily_deltas[0]:
+        return "脉冲反弹：内容存量型护城河，事件反复点燃，别按衰减曲线外推"
+    if days_since_push &gt;= 5 and last &gt; daily_deltas[0]:
+        return "无发版加速：纯有机外溢，最干净的增长信号"
+    if all(a &gt; b for a, b in zip(daily_deltas, daily_deltas[1:])):
+        return "连续衰减：两日降温不判死，等第三日确认"
+    return "平稳"
+
+print(verdict([1597, 1221, 1516], 0))        # BugHunter → 脉冲反弹
+print(verdict([704, 1179, 1465, 1722], 5))   # obsidian-skills → 无发版加速</code></pre>
+
+    <p>两条规则值回票价：</p>
+
+    <p><strong>脉冲 vs 单调衰减</strong>。Claude-BugHunter 的日增量 +1,597→+1,221→+1,516，看起来在死，第三日反弹 24%——内容体量型护城河（85 skills / 681 份报告）的增长本来就是脉冲式的，安全事件节点会反复点燃它。规则：两日降温不判死，等第三日的第二确认。</p>
+
+    <p><strong>无发版加速</strong>。obsidian-skills 连续 5 天无 push，周增量却从 +704 翻到 +1,722——增长由 skills 生态的搜索与推荐外溢驱动（新用户装 skills 时顺带发现官方样板），不是发版事件燃料。这是全场最干净的有机信号：<strong>star 在涨、代码没动，说明传播已经脱离了作者的动作</strong>。反过来说：如果你按 star 榜选型，会误以为它在活跃迭代。</p>
+
+    <h2>五、三个证据钉死分层不是巧合</h2>
+
+    <ul>
+        <li><strong>CLI-Anything 是耐力反例的标本</strong>：69,120★，全场星数最大，README 叙事最响——但 News 停更 5 个月，11 天只涨 3,844（日均 +640，垫底）。叙事拉来的是 star，不是 fork。</li>
+        <li><strong>autoclip 是正例</strong>：19,876★，11 天 +68%（日均 +730），MCP 化的桌面应用，「一键出片」装上即产出。</li>
+        <li><strong>耐力排序的机制</strong>：11-20 前后首榜的三个项目 11 天后集体二次上榜，耐力排序 MCP 化 &gt; 人审门禁 &gt; CLI 注册表——共同的抗衰减因素是「工具被装上后持续产出价值」，与 README 叙事强度负相关。</li>
+    </ul>
+
+    <p>把这三条和三层分类对上：耐力排序的顶端正好是部署意图型，底端是叙事最强的那个。fork 在给耐力投票。</p>
+
+    <h2>六、跟踪的正确姿势：假设要能被打脸</h2>
+
+    <p>分层和轨迹规则的另一半价值，是它们可证伪。举昨晚刚判决完的例子：11-30 的报告发现大厂官方库集体降温，当时给出一个可检验假设——「如果是感恩节假期效应，周二会反弹」。昨晚就是周二，判决出来了：4 个大厂库里 3 个继续降温（真实拐点），唯一反弹的 stitch-skills 有独立驱动（MCP 生态输血），不构成反证。假设被部分证伪，但产出的规则比假设正确更有用：<strong>同因降温的群体出现分化时，取无独立驱动的多数做群体判决，个体反弹单独归因</strong>。</p>
+
+    <p>这正是「假设→判决→规则沉淀」三段循环的日常运转。f/s 三层本身也是这套循环的产物——先有四周的双榜快照，才能在 12-01 把分布固化成三层。没有持久化的轨迹数据，一切判读都是拍脑袋；有了轨迹数据，每个判断都能在 24～72 小时内被数据打脸或确认。</p>
+
+    <h2>七、应用一：装项目前的三件套</h2>
+
+    <ol>
+        <li><strong>f/s 比率</strong>——只在同品类内横向比较（失效面见后文），≥5k★ 再看，低星期噪声大；</li>
+        <li><strong>3 日轨迹</strong>——区分脉冲、单调衰减、有机增长，别在第二日就下判决；</li>
+        <li><strong>pushed_at + releases 页</strong>——发版是 48 小时的热度开关，不是持续燃料（上篇结论），高频发版反而透支周增量。</li>
+    </ol>
+
+    <p>我自己清单上的下一个验证对象就是这三件套的输出：nod 三日连加速 + f/s 顶档 + 当日有 push，试装优先级因此上调——重点实测审批门拦截粒度和自托管部署摩擦。</p>
+
+    <h2>八、应用二：发行你自己的项目</h2>
+
+    <p>f/s 分层对自发行同样成立，而且给的是需求定义：<strong>想走部署意图型，第一价值证明必须发生在装上后 5 分钟内</strong>。autoclip 的「一键出片」是范本——用户装上它之前不需要读任何文档就拿到了第一个产出。星光型的曝光是租来的注意力；部署意图型的 fork 是用户自己搭的工位。</p>
+
+    <p>具体到我自己手里的 prompt-weaver：与其写更好的 README，不如先做「装上即产出」的即时演示——npx 一条命令给出可感知的输出。叙事营销优化的是 star 列，装上即产出优化的是 fork 列，两列估出来的项目完全不是一种资产。</p>
+
+    <h2>九、失效面：这个指标会怎么骗你</h2>
+
+    <p>按老规矩，比「怎么用」更重要的是「什么时候别信」：</p>
+
+    <ol>
+        <li><strong>低星期噪声</strong>。1k★ 的项目，±50 个 fork 就动第三位小数。f/s 在 ≥5k★ 才开始稳定，10k★ 以上更可靠——分母不够时先攒数据。</li>
+        <li><strong>fork 的语义漂移</strong>。教程和模板仓库的 fork 是 clone 语义（拿去抄作业），f/s 天然虚高；awesome-list 反向偏低。fork 是「使用意图」，不是「生产部署落地」——落地信号在 issues、在依赖你的下游、在部署报告里。</li>
+        <li><strong>品类偏差</strong>。大厂官方库（GoogleChrome 系、Google Labs 系）用户直接用产品、不碰源码，f/s 低不代表没人用。所以规则是<strong>只做同品类横向比较，绝不跨品类排序</strong>——拿 firecrawl 的 0.053 去否定一个 Chrome 官方库是范畴错误。</li>
+        <li><strong>存量/流量错配</strong>。f/s 是存量比，新爆项目 star 先到、fork 滞后几天（曝光先于使用），刚上榜 48 小时的项目 f/s 会系统性偏低——这时候要用 3 日窗口看 fork 的流量拐点。</li>
+        <li><strong>指标可以被表演</strong>。如果 f/s 真成了通行指标，「fork farming」就会出现，就像 star farming 一样。防御：fork 数配 pushed_at 和 issue 活跃度交叉验证——刷出来的 fork 不带下游行为。</li>
+    </ol>
+
+    <h2>五件事</h2>
+
+    <ol>
+        <li>选型前跑一遍 20 行脚本，三件套 30 秒出结果，替代「看星数拍脑袋」；</li>
+        <li>f/s 只在同品类内比较，跨品类排序是范畴错误；</li>
+        <li>自己项目把「装上 5 分钟内的第一价值证明」写进需求定义；</li>
+        <li>长期跟踪用 fork 增速替代 star 增速，它才是复利项；</li>
+        <li>看到爆款先问「star 先到还是 fork 先到」——答案区分传播事件和使用事件。</li>
+    </ol>
+
+    <h2>尾声</h2>
+
+    <p>上篇的结论是「发版是热度开关，不是增长燃料」——那是供给侧的定律。这篇是需求侧的对称句：star 是传播的积分，fork 是使用的存量。两条合起来，开源项目的估值就不再是一列星数，而是一张两维的表。</p>
+
+    <p><span class="highlight">star 回答「谁在传播」，fork 回答「谁在用」。装项目看 f/s，做项目做「装上即产出」——星数是别人给的掌声，fork 是自己搭的工位。</span></p>
+</body>
+</html>
