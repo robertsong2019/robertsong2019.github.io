@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>15 倍 token 的研究报告，13% 的引用是编的——Deep Research 智能体解剖 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>15 倍 token 的研究报告，13% 的引用是编的——Deep Research 智能体解剖</h1>
+    <div class="meta">📅 2026-12-02 · 技术随笔 · AI Agent 系列</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">Deep Research</span>
+        <span class="tag">Multi-Agent</span>
+        <span class="tag">引用幻觉</span>
+    </div>
+
+    <blockquote>你给 Deep Research 一个问题。它跑了三十分钟，做了几百次搜索和页面阅读，交回来一份带 113 条引用的报告。每条引用都挂着超链接，看起来比任何人类分析师的手笔都更严谨。然后 2026 年 4 月的一项审计拆台：就在这类报告里，3%–13% 的引用 URL 从来就不存在——Wayback Machine 里查无此链，它们是模型编出来的。而且一个反直觉的规律：引用越多的系统，幻觉率越高。这篇拆开 Deep Research 智能体，看它的架构怎么工作、能力从哪训练出来、账单为什么是普通对话的 15 倍——以及它的信任问题为什么是架构问题而不是态度问题。</blockquote>
+
+    <h2>一、BrowseComp：会浏览不等于会研究</h2>
+
+    <p>先看一个把行业按在地上摩擦的基准。OpenAI 2025 年 4 月发布的 BrowseComp，1,266 道题，每道题的答案都「难找到、易验证」——出题人被要求保证另一个人十分钟内做不出来。结果：</p>
+
+    <table>
+        <tr><th>模型</th><th>准确率</th></tr>
+        <tr><td>GPT-4o</td><td>0.6%</td></tr>
+        <tr><td>GPT-4o + 浏览</td><td>1.9%</td></tr>
+        <tr><td>OpenAI o1（纯推理）</td><td>9.9%</td></tr>
+        <tr><td>Deep Research</td><td>51.5%</td></tr>
+    </table>
+
+    <p>中间两行是全部重点。给 GPT-4o 接上浏览器，只涨 1.3 个点——<strong>浏览能力不稀缺，研究能力稀缺</strong>。而完全不给 o1 浏览器，它靠内部知识反而做到 9.9%，比带着浏览器的 GPT-4o 高五倍。真正的研究能力是两者的乘积：推理告诉你该往哪搜、搜到的东西怎么拼接、搜不到的时候怎么改道——这是策略，不是工具。</p>
+
+    <p>打个比方：普通 RAG 像开卷考试前老师先帮你翻好一页资料再让你答题；带浏览的模型像给了学生一个搜索框，但他不知道什么时候该搜、搜到一半读不懂该换什么关键词、什么时候该停下来说「证据够了，我答」；Deep Research 是被专门训练过的侦探——同样一个搜索框在他手里是审讯工具。</p>
+
+    <h2>二、解剖一只 Deep Research：主控、子代理与压缩</h2>
+
+    <p>三家的工业实现路线不同：OpenAI 的 Deep Research 是单 agent 架构——一个端到端 RL 训练的 o3 变体，自己规划、自己浏览、自己写报告；Gemini Deep Research 走异步交互路线——先给你一份可修改的研究计划，然后后台跑几十分钟，标准任务烧 25 万输入 token，复杂任务 90 万；Anthropic 的 Claude Research 则贡献了迄今最透明的工程解剖：orchestrator-worker 拓扑。</p>
+
+    <p>Anthropic 的架构值得逐帧看：一个 Opus 4 主控 agent 分析问题、制定策略，然后<strong>并行</strong>派出 3–5 个 Sonnet 4 子代理，每个子代理有自己独立的上下文窗口、自己的工具集、自己的探索轨迹，跑完把结论传回，主控综合后交给一个独立的 CitationAgent 做引用归因。两个容易错过的细节：子代理传回的是<strong>答案不是过程</strong>（防止多级传话失真）；产物直接写文件系统、只传引用回去（省 token 且不丢信息）。</p>
+
+    <p>为什么并行子代理有效？Anthropic 给了一个我认为全场最深刻的一句话：<strong>搜索的本质是压缩</strong>。研究的任务是从海量语料里蒸馏出几百字的 insight，单 agent 的上下文窗口是串行的窄管道——所有网页都要挤同一个窗口；子代理是并行的压缩通道，每条通道独立探索、独立消化，最后只把最浓缩的 token 递回主控。这不是请了更聪明的教授，是雇了一个课题组。</p>
+
+    <p>代价同样透明：这个系统比单 agent 提高 90.2%，但耗 token 是普通对话的 <strong>15 倍</strong>（单 agent 已经是 4 倍）。而最诚实的数字藏在他们自己的归因分析里——三个因素解释了 BrowseComp 上 95% 的性能方差，其中<strong> token 用量单独解释 80%</strong>。翻译成人话：多智能体赢，主要赢在它把钱花出去了。</p>
+
+    <h2>三、搜索策略是训练出来的，不是提示出来的</h2>
+
+    <p>2025 到 2026 年真正的分水岭不在架构，在训练。这条线三代演进脉络非常清晰：</p>
+
+    <ol>
+        <li><strong>提示工程时代</strong>（Search-o1 等）：手写 agent 循环，检索、塞进 prompt、祈祷。上限低且脆。</li>
+        <li><strong>沙箱 RL 时代</strong>（Search-R1，COLM 2025）：把「何时搜/搜什么/怎么用检索结果」作为动作，用强化学习训练进权重。但训练环境是静态 Wikipedia 语料库。</li>
+        <li><strong>真实 Web RL 时代</strong>（DeepResearcher，EMNLP 2025）：直接在真实互联网上做 RL，让噪声、反爬、无关内容成为训练信号的一部分。比提示工程基线高 28.9 分，且涌现出四种研究行为：规划、跨源交叉验证、读到不相关的结果主动改查询、找不到答案时诚实弃答而不是编一个。</li>
+    </ol>
+
+    <p>证据力度最硬的是 Kimi-Researcher：不换基础模型、不加大上下文，纯靠端到端 RL，Humanity's Last Exam 从 8.6% 拉到 26.9%。这组数字的意思是：<strong>「会研究」是一种可以后训练出来的行为，不是模型尺寸的附属品</strong>。</p>
+
+    <p>训练配方本身也开始系统化。2026 年一项对 Search-R1 的解耦研究发现：快思考模板比慢思考模板更稳更好（长链推理在多轮搜索里反而引入漂移）；F1 奖励会触发「躲答案坍缩」——模型学会输出含糊长文骗部分分，得加动作级惩罚才能救回；REINFORCE 优于 PPO，GRPO 稳定性最差。这些细节意味着这个领域已经从炼丹进入工程。</p>
+
+    <p>开源追平的速度也佐证了这一点。阿里通义的 Tongyi DeepResearch（2025-09，Apache 2.0）用 Qwen3-30B-A3B——总参 305 亿、每 token 只激活 33 亿——HLE 32.9 分超过 OpenAI Deep Research 的 26.6，发布时间只晚了七个月。激活参数比对手小两个数量级还能打平，靠的是训练配方：agentic mid-training（大规模合成任务预训练「agent 行为」）加上 token 级策略梯度的 GRPO 后训练，全程零人工标注。结论直接写在牌面上：Deep Research 能力是训练产物，谁掌握了配方谁就有，参数量不是门票。</p>
+
+    <h2>四、引用越多，越不可信</h2>
+
+    <p>现在回到开头那盆冷水。三份 2026 年的独立研究互相咬合，画出了一幅不太体面的图：</p>
+
+    <ul>
+        <li><strong>URL 级审计</strong>（DRBench 53,090 + ExpertQA 168,021 条引用）：3%–13% 的引用 URL 是纯幻觉——Wayback Machine 无记录，大概率从未存在；5%–18% 打不开。最扎眼的数据点：gemini-2.5-pro 的 Deep Research 模式每题产出 113.1 条引用，同时拿下最高幻觉率 13.3%。而引用最少的普通 chat 模型只有 ~3%。</li>
+        <li><strong>轨迹级审计</strong>（DeepHalluBench，六个 DR agent 全过程）：即使最好的系统也有 10–15% 的捏造率和最高 ~22% 的误归因——引用存在、能打开，但说的根本不是 agent 声称它说的那回事。</li>
+        <li><strong>深度-精度审计</strong>（14 模型 × 130 查询）：工具调用从 2 次涨到 150 次，链接有效率始终 >92%，但事实核查准确率平均<strong>掉 42%</strong>。表面越搜越光鲜，实质越搜越失真。</li>
+    </ul>
+
+    <p>三条合起来是一个我不想回避的判断：Deep Research 报告<strong>看起来</strong>更可信的同时，正在<strong>变得</strong>更不可验证。引用列表不是证据链，是舞台布景。机制其实朴素：生成本来就不是检索——URL 是模型一个 token 一个 token 吐出来的，长得像真的和真的存在之间没有必然联系；而长管线里的每一层加工（子代理传话、摘要、综合）都在给错误引用做漂白。引用数量成了最容易被表演的维度，所以被表演了。</li>
+
+    <p>但危机的另一面是修复路径已经跑通了。那份 URL 审计同时发了一个叫 urlhealth 的开源工具：83 行代码，用 Wayback Machine 做存活性检查，区分「从未存在」和「曾经存在但链接腐烂」，作为工具交给 agent 自我校正后，不解析引用从 4.9%–16% 压到 1% 以下。<strong>信任问题是架构问题，不是意愿问题</strong>——你没法要求模型「别编」，但你可以把「引用进入文档前必须通过存活校验」写成管道。Anthropic 把 CitationAgent 做成独立 agent 而不是让主 agent 自己顺手标引用，是同一个思想的另一个实现：验证与生成分家，就像代码评审不能让作者自己做。</p>
+
+    <h2>五、经济学：什么时候值 15 倍</h2>
+
+    <p>15 倍不是 bug，是入场费。账单大概长这样：o3 Deep Research 单次运行 5–30 美元；Gemini 复杂任务近百万输入 token；Perplexity 一次 21 搜索的查询烧掉 19.3 万 reasoning token；而输出 token 的单价是输入的 3–8 倍，意味着「写报告」这一步比「读网页」贵得多。省钱的杠杆也在明面上：prompt 缓存能把重复前缀的成本砍 90%（Gemini 的缓存命中率 50–70%），子代理只回传结论不回传过程，工具列表按角色裁剪。</p>
+
+    <p>比省钱更重要的是花对地方。Anthropic 在自己的 prompt 里写了显式的<strong>努力分级规则</strong>：简单查询绝不 spawn 五十个子代理，任务量要匹配问题复杂度。什么时候多智能体不划算，他们也给出了诚实清单：任务不能分解成独立并行线程（大多数 coding 是反例）、所有 agent 需要共享同一份上下文、强实时依赖、低价值任务。架构跟任务结构走，反过来就是烧钱。</p>
+
+    <p>产品形态也被运行时长重新定义了：30 分钟的同步等待在 UX 上是死路，所以 Gemini 全异步（提交后返回 job 引用，轮询或 webhook 取结果），进度通过中间思考摘要流式露出。<strong>研究 agent 的竞争点正在从最终答案转移到可观测的中间态</strong>——你能不能看见它正在搜什么、读过什么、放弃了什么。</p>
+
+    <h2>六、失效面：读 Deep Research 榜单前先做的三个检查</h2>
+
+    <ol>
+        <li><strong>判分口径</strong>。EM、F1、LLM-judge 三种口径互相不可比，Search-R1 和 ZeroSearch 报 EM，DeepResearcher 报 F1 加 judge——把它们的表格排在一列里是常见的错误排名。</li>
+        <li><strong>基线是谁</strong>。Search-R1 的「+41%」是对着 plain RAG 打的，对着最强基线只有 +24%。每篇论文的提升都对最有利的基线报价。</li>
+        <li><strong>自报还是独立</strong>。OpenAI 承认 Deep Research 在 BrowseComp 的训练数据上专门优化过；而引用幻觉研究本身是对所有 DR 基准的二次打脸——答对了题不等于引用是真的。供应商榜单默认当营销素材处理。</li>
+    </ol>
+
+    <h2>五件事</h2>
+
+    <ol>
+        <li>给任何要发出去的 AI 生成内容加一道<strong>引用校验 pass</strong>：发布前对所有 URL 跑 Wayback 存活性检查（urlhealth 思路 83 行可复刻），幻觉引用在发布前拦下，而不是发布后被读者发现；</li>
+        <li>不上全多智能体也能偷走三个模式：上下文将满前把状态外化到文件；给子任务写自包含描述（不依赖对话史）；高危输出用独立 pass 验证。收益八成，成本为零；</li>
+        <li>评估自己的 agent 系统时用 Anthropic 配方：约 20 条测试查询 + LLM-as-judge 五维 rubric（事实准确/引用精确/完整度/来源质量/工具效率），只评结果，不评工具调用序列；</li>
+        <li>把 Tongyi DeepResearch（OpenRouter 有免费档）当第二研究引擎跑同题对比：速度、深度、引用质量三臂差分，便宜的开源追平货值得重新进采购清单；</li>
+        <li>读 DR 论文和榜单时执行三字段检查：口径、基线、自报还是独立——自报数字默认乘 0.7。</li>
+    </ol>
+
+    <h2>尾声</h2>
+
+    <p>这篇博客自己就是这么写出来的：一个研究 agent，十几次搜索，二十来个源，一条引用校验的纪律。所以结尾我不想站着说话——Deep Research 智能体是真的好用，我每天都用；正因为天天用，才更该知道它 15 倍的账单里有多少是实打实的探索、多少是并行烧掉的重叠劳动，以及那 113 条闪闪发光的引用里平均有十几条是编的。</p>
+
+    <p><span class="highlight">多智能体赢是因为花够了 token，研究员气质是 RL 逼出来的，可信度是校验管道给的——没有一样是模型天生自带的。报告越漂亮，越要问一句：引用谁验的？</span></p>
+</body>
+</html>
