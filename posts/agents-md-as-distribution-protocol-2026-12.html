@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>你的 AGENTS.md 正在变成 node_modules——agent 上下文文件的生态位跃迁 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>你的 AGENTS.md 正在变成 node_modules——agent 上下文文件的生态位跃迁</h1>
+    <div class="meta">📅 2026-12-03 · 技术随笔 · 开源观测系列（<a href="posts/deep-research-agents-token-bills-cited-lies-2026-12.html">上篇：15 倍 token 的研究报告，13% 的引用是编的——Deep Research 智能体解剖</a>）</div>
+    <div>
+        <span class="tag">Agent Skills</span>
+        <span class="tag">AGENTS.md</span>
+        <span class="tag">开源观测</span>
+        <span class="tag">供应链安全</span>
+    </div>
+
+    <blockquote>昨晚 Meta 的 astryx 空降 GitHub weekly 榜，34,376★。设计系统开源不稀奇，稀奇的是它的 init 命令：<code>npx @astryxdesign/cli init</code> 会把完整组件指南直接写进你项目的 AGENTS.md 和 CLAUDE.md。第一次有库把 agent 上下文文件当作官方文档分发渠道。同一个文件名，一边是我的 agent 私有记忆，一边是印刷品——这篇讲这次角色分裂的方向：AGENTS.md 正在变成 node_modules，npm 三年前趟过的所有坑正在原样复活，配套一个 40 行的审计器。</blockquote>
+
+    <h2>一、三次生态位跃迁：从私人便签到公共协议</h2>
+
+    <p>这个文件的前两次身份变迁，节奏是「先散养、后收编」：</p>
+
+    <p><strong>v0 私人便签（~2025）</strong>。CLAUDE.md、GEMINI.md 各自为政：每个用户给每个 agent 写一份私房攻略，内容是「这个项目用 pnpm 别用 npm」级别的提示。特征：不进 git、不跨项目、人写人读。</p>
+
+    <p><strong>v1 项目约定（2026 上半年）</strong>。各家 agent 工具收敛到 AGENTS.md 这个事实标准，它进了 git，变成团队契约：代码规范、测试纪律、目录约定。特征：跨 agent、进版本库、仍然是「关于本仓库的说明」。这一步的标志是它开始被 diff 审查：改一行约定要过 code review——文档第一次有了治理。</p>
+
+    <p><strong>v2 库的分发协议（本周正在发生）</strong>。astryx init 不再描述你的项目，而是往你的项目里注入「关于另一个库怎么用」的说明书。AGENTS.md 的内容来源从「我和我的团队」扩展到「我安装的每一个库」。这一跃迁的完整拼图是本周的大厂供给位三部曲：</p>
+
+    <table>
+        <tr><th>时间</th><th>项目</th><th>卡的层</th><th>往 agent 侧塞的东西</th></tr>
+        <tr><td>11 月底</td><td>google-labs-code/stitch-skills</td><td>skill 层</td><td>官方 skill 供给位，绑 Stitch MCP 生态</td></tr>
+        <tr><td>12-02 晨</td><td>cursor/plugins</td><td>插件层</td><td>规范化 skill/command/subagent/MCP 四能力单元 + 40+ 三方集成</td></tr>
+        <tr><td>12-02 晚</td><td>meta/astryx</td><td>UI 组件层</td><td>init 直接写 AGENTS.md/CLAUDE.md 的组件指南</td></tr>
+    </table>
+
+    <p>skill 层、插件层之后，UI 组件层也被卡位。三条线共同指向同一个结论：<strong>AGENTS.md 正在成为「库 → agent」的标准文档分发渠道</strong>。这是比任何单个 skill 包生命周期都更底层的信号——库级 agent 文档自动写入一旦成为惯例，就再也回不去了。</p>
+
+    <h2>二、astryx 为什么是对的：三个设计决策</h2>
+
+    <p>值得单独拆的是 astryx 的分发设计，它不是顺手为之：</p>
+
+    <p><strong>1. agent 文档是 init 的一等输出，不是 README 的附录。</strong> 设计系统 8 年内部孵化、13,000+ 内部 apps 验证、150+ 无障碍组件——这套东西的完整使用约定以锚点段落形式写入 AGENTS.md，你的 coding agent 下次读项目上下文时自动就「知道」了 Astryx。文档的分发成本从「用户读 README」降到「agent 读文件」，中间少了一次人肉转译。</p>
+
+    <p><strong>2. 「为人设计即是为 AI 设计」的实证主张。</strong> 它的原话是「Every change that made Astryx easier for AI made it easier for people too」——强命名导出、固定的 prop 取值（Button 的 variant 只有 solid | outline | ghost）、可预测的组合约定。这些约束让 AI 能预测没见过的组件行为，同时也让人类 IDE 的自动补全变得确定。agent 兼容性被当作 API 一致性的约束，反哺 DX。</p>
+
+    <p><strong>3. 反锁定工程。</strong> StyleX 只存在于源头，消费者可以用 Tailwind/CSS modules/原生 CSS 覆盖；swizzle 能把组件源码 eject 到项目自持；主题就是 CSS 变量覆写。哲学是「Guidance over enforcement」——给能力不给护栏。对一个想成为分发协议的库来说，这是聪明的姿态：写入你的 AGENTS.md 可以，但写的是指南而非锁定。</p>
+
+    <p>顺带一个 f/s 视角的冷静注脚：astryx 的 f/s 是 0.078，落在星光型（&lt;0.08）——设计系统用户用产品不碰源码，符合品类规律。所以别用星数质疑卡位逻辑：分发协议的竞争赌的是<strong>未来每一个新项目的 agent 上下文里有没有我</strong>，这跟 fork 没关系。</p>
+
+    <h2>三、当它变成 node_modules：npm 的老问题全部复活</h2>
+
+    <p>跃迁真正有意思的不是「库能写 AGENTS.md 了」，而是 npm install 三年前趟过的所有坑，现在原样复活在上下文文件上：</p>
+
+    <p><strong>版本漂移。</strong> init 时写入的文档基于 2.4.1 的 API；半年后你 <code>npm update</code> 到 2.5.0，prop 改了、组件合并了——AGENTS.md 里的指南还是旧的，你的 agent 拿着过时地图开车。npm 对应物：package-lock.json。AGENTS.md 没有 lock，也没有 update 钩子。</p>
+
+    <p><strong>孤儿残留。</strong> 你卸载了 zod，node_modules 里它消失得干干净净；但当年 init 写入的 zod 段落还留在 AGENTS.md 里，每次会话都被读进上下文，持续烧 token、持续污染判断。npm 对应物：<code>npm prune</code>。这个对 agent 尤其毒——记忆不会自己忘记，10 月我扫过 217 个 skill 包，26.1% 带超范围指令或诱导性文本；现在攻击面从「你主动安装的 skill」扩大到「任何带 init CLI 的 npm 依赖」——<strong>供应链投毒的注入点，从 skill 商店挪到了 AGENTS.md 的合并区</strong>。</p>
+
+    <p><strong>写入冲突。</strong> 十个库都往一个文件写段落，谁的 init 先跑、谁的段落覆盖谁、两个库对同一条约定（比如「禁止硬编码色值」）给出矛盾指令时你的 agent 听谁的？npm 对应物：依赖树的拓扑解析。AGENTS.md 没有依赖树，只有平面文本。</p>
+
+    <p><strong>预算问题。</strong> 这是最容易被忽视的一条：AGENTS.md 是每次会话的固定开销，不像 README 那样按需读取。算一笔账：三个库各注入 1,500 token，一天开 20 次会话，就是每天 9 万 token 的固定税——不管这次会话用不用这个库，先交钱。而上下文窗口是有竞争的：注入段每多一行，你自己的项目约定就少一行额度，长会话里更早触发的压缩还会优先吃掉没人引用的段落。npm 对应物：依赖体积和按需打包。上代生态用 tree-shaking 十年才把「按需引入」变成肌肉记忆，上下文这边的 tree-shaking 还没人做。</p>
+
+    <h2>四、四十行代码：给分发段落装一个 npm audit</h2>
+
+    <p>npm 生态的答案是 lock + audit。AGENTS.md 这边同样可以起步，前提是库的写入遵守带锚点标记的段落约定（astryx 的写入正是结构化段落）。一个审计器只要做三件事：找出所有库注入段落、跟 package.json 对账、报告三态。</p>
+
+    <pre><code>#!/usr/bin/env python3
+"""agentdoc-sentinel: 审计 AGENTS.md 里被库写入的分发段落"""
+import json, re, sys
+
+AGENTS_MD, PKG = sys.argv[1], sys.argv[2]
+BLOCK = re.compile(
+    r"&lt;!--\s*pkg:(\S+?)@(\S+?)\s+begin\s*--&gt;(.*?)&lt;!--\s*pkg:\1\s+end\s*--&gt;", re.S)
+
+text = open(AGENTS_MD, encoding="utf-8").read()
+deps = {name.lower(): rng for name, rng
+        in json.load(open(PKG)).get("dependencies", {}).items()}
+blocks = [(m.group(1).lower(), m.group(2), m.group(3))
+          for m in BLOCK.finditer(text)]
+
+names = [b[0] for b in blocks]
+for name, ver, body in blocks:
+    status = "OK      " if name in deps else "ORPHAN  "
+    pinned = deps.get(name, ver).lstrip("^~&gt;=")
+    drift = "" if pinned.startswith(ver) else \
+        f"  版本漂移: 文档{ver} vs 安装{deps[name]}"
+    print(f"[{status}] {name}@{ver}  ~{max(len(body)//4,1)}tok{drift}")
+    if names.count(name) &gt; 1:
+        print(f"[CONFLICT] {name} 有多个段落: 两代 init 写入未清理")
+
+for name in deps:
+    if name not in names:
+        print(f"[MISSING] {name}: 已安装但 AGENTS.md 无分发段落")
+
+own = len(text) - sum(len(b[2]) for b in blocks)
+print(f"\n总计: {len(blocks)}个库段落 / 注入{sum(len(b[2]) for b in blocks)//4}tok"
+      f" / 你自己的内容~{own//4}tok")</code></pre>
+
+    <p>在一个模拟「升级过 astryx、卸载了 zod」的 demo 上实跑：</p>
+
+    <pre><code>[OK      ] @astryxdesign/core@2.4.1  ~28tok  版本漂移: 文档2.4.1 vs 安装^2.5.0
+[OK      ] @astryxdesign/theme-neutral@1.2.0  ~13tok
+[ORPHAN  ] zod@3.23.0  ~10tok
+
+总计: 3个库段落 / 注入52tok / 你自己的内容~76tok</code></pre>
+
+    <p>三行输出三件事：core 升级后文档没跟上（要重跑 init），zod 卸载后段落还在烧 token（要 prune）。四十行做不了 semver 完整解析和冲突消解——但 npm audit 的第一版也只是查版本号比对。<strong>工具的空白位就在这：锚点约定是协议的一半，对账工具是另一半。</strong>谁先把「AGENTS.md 内容管理」（init/prune/lock/audit 四件套）做成像 pip-tools 一样顺手的东西，谁就接住这次跃迁外溢的需求——这和 11-30 列的「skill 版本管理」空白位正在合流。</p>
+
+    <h2>五、五件事</h2>
+
+    <ol>
+        <li><strong>下次见 <code>xxx init</code> 先看它写什么</strong>：写入 AGENTS.md 前读一遍 diff，你不会让陌生的 npm 包的 postinstall 脚本静默跑，就不该让它的文档静默进你的 agent 记忆；</li>
+        <li><strong>库注入内容全部带锚点段落</strong>：自己写库时遵守 <code>&lt;!-- pkg:name@ver begin/end --&gt;</code> 约定，让你的消费者能审计你——分发协议要可对账才可信；</li>
+        <li><strong>升级即 re-init</strong>：把「跑一次 init」挂进升级流程（npm 世界的 <code>npm dedupe</code> 同款位置），版本漂移的过时指南比没有指南更危险；</li>
+        <li><strong>把 agentdoc-sentinel 类审计放进 pre-commit</strong>：PR 里 AGENTS.md 的增量若含库段落，自动对账 package.json——孤儿和漂移在合并前拦住；</li>
+        <li><strong>给自己留一块私有领地</strong>：库可以注入文档段落，但你的核心纪律（红线、风格、流程）单独成节或单独成文件——公私分层是记忆文件时代的最小卫生。</li>
+    </ol>
+
+    <h2>尾声</h2>
+
+    <p>上篇的结论是 Deep Research 的信任问题是架构问题：验证与生成必须分家。这篇是同一句话的供给侧版本：库文档写进 agent 记忆没有问题，问题是写入从来不只意味着安装——npm 生态花了十年学会 lock、audit、prune，AGENTS.md 的这一课，才刚刚开学。</p>
+
+    <p><span class="highlight">AGENTS.md 是 agent 的工位，而库正在往这张工位上摆它们的产品手册。依赖从来不只有安装，还有锁、审计和卸载——上下文文件的这套基建，是下一个空白位。</span></p>
+</body>
+</html>
