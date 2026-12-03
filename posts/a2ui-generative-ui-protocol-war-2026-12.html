@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>聊天框是新的电传打字机——A2UI 与生成式界面的协议战争 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>聊天框是新的电传打字机——A2UI 与生成式界面的协议战争</h1>
+    <div class="meta">📅 2026-12-03 · 技术随笔 · AI Agent 系列</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">Generative UI</span>
+        <span class="tag">A2UI</span>
+        <span class="tag">MCP Apps</span>
+    </div>
+
+    <blockquote>2026 年最好笑的一幕工程反差：你的 agent 能调度上百个工具、派出并行子代理读遍全网、自己写代码自己部署——然后它向你汇报的方式，是把结论打成一段两千字的 markdown。买机票要走五轮对话：「蓝色」「什么尺寸」「大码蓝色没货」——这套交互在 2009 年叫下拉菜单。浏览器花了四十年把人类从命令行带到 GUI；LLM 用三年把我们拖回电传打字机。但 2026 年这一层开始合拢：MCP 批准了第一个官方 UI 扩展，Google 开源了 A2UI，四大云厂同时接入了 AG-UI。这篇拆开 agent 输出层的协议战争——谁在定义 agent 怎么「画」界面、两条技术路线在争什么、人类偏好证据说了什么，以及为什么最危险的注入从此发生在像素层。</blockquote>
+
+    <h2>一、荒诞剧：最强的大脑，最窄的嘴</h2>
+
+    <p>先把这个反差量化一下。Shopify 在工程博客里给出的理由非常诚实：商务决策是复杂的，买家评估一个商品需要同时看到完整、准确的能力集——价格、库存、变体、配送。这些信息在三维空间里是<strong>一张表格</strong>，在聊天框里是<strong>五轮问答</strong>。对话是串行的窄管道，每一轮的吞吐量被人类打字速度和上下文记忆双重限流；界面是并行的宽通道，眼睛扫一眼表格的带宽是读一段文字的几十倍。</p>
+
+    <p>行业对这个问题的前两代答案都不对：<strong>2024 年的「画布/artifacts」思路</strong>把 UI 当附件——agent 生成一整块 HTML 塞进沙箱，本质上是「邮件里夹了个网页」；<strong>2025 年的 prompt-to-app 思路</strong>（v0、Lovable、Bolt）把 UI 当代码——生成完交给人类接手，界面是静态的产物，模型跑完就退场了。</p>
+
+    <p>第三代答案出现在 2026 年，差别是本质性的：<strong>UI 不再是 agent 的产物，而是 agent 的消息</strong>——一个随对话演化、随数据更新、随时可以被点击反馈的动态信道。这个转变需要协议，而协议刚刚补齐。</p>
+
+    <h2>二、最后一厘米：协议栈补上最后一段</h2>
+
+    <p>agent 互操作的三层现在齐整了，这个结构值得记住：</p>
+
+    <table>
+        <tr><th>协议</th><th>连接</th><th>状态</th></tr>
+        <tr><td>MCP</td><td>agent ↔ 工具与数据</td><td>已进入 Linux 基金会，事实标准</td></tr>
+        <tr><td>A2A</td><td>agent ↔ agent</td><td>1.0 已发，同样进基金会</td></tr>
+        <tr><td>AG-UI</td><td>agent ↔ 用户前端的运行时</td><td>Google、Microsoft、Amazon、Oracle 已采用，内建于 16+ 主流框架</td></tr>
+    </table>
+
+    <p>AG-UI 值得单独看一眼，因为它的构件清单几乎就是「agent 前端需要什么」的完整答案：流式聊天、生成式 UI 载荷、<strong>共享状态</strong>（agent 和前端 app 读写同一个 typed store，用快照加 JSON Patch 做增量同步）、前端工具（agent 调用跑在用户浏览器里的函数）、人类在环（run 以 <code>interrupt</code> 结束，用户批准、修改或拒绝后从断点续跑）、甚至加密的 reasoning 往返。传输层至此收敛；上面还剩一场「载荷格式战争」：A2UI（Google 开源，声明式组件蓝图）、MCP Apps（MCP 首个官方扩展，2026 年 1 月批准）、ChatKit widgets（OpenAI 平台生态）、Open-JSON-UI。像极了网络栈画完最后一段之后，应用层还在打 JPEG 对 PNG 的格式战争。</p>
+
+    <h2>三、船代码，还是船蓝图</h2>
+
+    <p>这场格式战争的实质是<strong>渲染权归属</strong>。两条路线分歧非常干净：</p>
+
+    <ul>
+        <li><strong>MCP Apps 船代码</strong>：服务器提供 HTML 模板（<code>ui://</code> 资源），宿主在沙箱 iframe 里渲染，通过 JSON-RPC over postMessage 双向通信。表达力天花板是任意应用——但它需要整个浏览器安全栈伺候，样式和无障碍与宿主无关。</li>
+        <li><strong>A2UI 船蓝图</strong>：模型发射声明式的组件清单（JSON），宿主用自己的原生渲染器（React、Lit、Flutter、SwiftUI、Jetpack Compose 都有官方实现）拼装。样式、主题、无障碍天然继承宿主；客户端永远收不到可执行代码；界面可以流式增量抵达。</li>
+    </ul>
+
+    <p>如果这个对局让你觉得眼熟，因为它发生过：Java Applet 和 ActiveX 船的是<strong>代码</strong>（字节码进沙箱执行），HTML 船的是<strong>标记</strong>（声明式、由浏览器解释）。前者死了，后者统治了世界。跨信任边界时，「宿主能理解的声明式描述」几乎总是赢过「作者控制的可执行载荷」——安全、可控、可流式，三个理由一个不少。</p>
+
+    <p>2026 年生产端已经用脚投票。Cursor、v0、ServiceNow AIx、Salesforce Agentforce 的共同架构是：<strong>LLM 作为设计系统的消费者，而不是 HTML 的作者</strong>。模型输出一个 JSON manifest，指定用什么组件、什么 props、什么布局；前端框架用 Radix UI、shadcn/ui 这类无障碍原语渲染。模型从头到尾不碰标记语言——焦点管理、键盘导航、读屏语义全部由渲染层兜底。而两条路线也正在折叠：A2UI 已经可以作为 MCP Apps 的一种 content type 在同一套沙箱里渲染（<code>@a2ui/catalog-mcp</code>），GitHub 上的协议讨论在主动推动「把两个最大的 agentic-UI 原语放进一个 spec 里设计」。</p>
+
+    <p>我的判断分场景：第一方内部工具吃代码范式的表达力红利；跨信任边界——接第三方 MCP 服务器、渲染远端 agent 的输出——用蓝图范式。历史的赔率站在声明式一边。</p>
+
+    <h2>四、按钮是带鼠标的函数调用</h2>
+
+    <p>这些协议最有味道的设计，是它们把 UI 重新定义成了<strong>双向信道</strong>。用户点击界面上的按钮，产生一条 <code>userAction</code> 消息，沿着 AG-UI 或 MCP 走回 agent，语义上等价于一次工具调用；agent 处理后发回 <code>updateComponents</code>，界面原地演化。换个说法：界面上的每个按钮，都是 agent 对外暴露的一个结构化 API；人的点击是结构化事件回传，不需要再经过「自然语言 → 解析 → 意图猜测」这条有损通道。</p>
+
+    <p>「确认支付」按钮点击后，run 挂起在 <code>interrupt</code>，宿主弹出批准/修改/拒绝的选择，下一个 run 从断点继续。人类在环不是 UI 层的约定，而是协议层的语义——这跟在 prompt 里恳求模型「重要操作先问我」是两个物种的可靠性。</p>
+
+    <p>再算一笔带宽账：对话回路的瓶颈是人的打字速度和 agent 的逐 token 输出；UI 信道里，一屏表格的加载是毫秒级，人在界面上的操作（点选、筛选、悬停）直接变成结构化事件流。agent 的「对话带宽」第一次获得了硬件级的扩容。</p>
+
+    <h2>五、人类真的更爱界面——但延迟说了实话</h2>
+
+    <p>证据侧，2026 年的三组数字互相咬合。Google Research 的 PAGEN 研究（专门请人类专家为同一需求手工做网站当对照组）里，生成式 UI 的人类偏好<strong>仅次于人类专家</strong>，与纯文本、markdown、搜索结果之间有 substantial gap；ACL 2026 的一项研究测得，在信息密集和探索型任务上，人类对生成式界面的偏好最高达 <strong>72%</strong>；Gemini 3 的 Dynamic View 已经生产落地——同一个「解释微生物」的问题，给五岁小孩和给成人，agent 现场生成的不只是不同的措辞，而是不同的界面。</p>
+
+    <p>但整篇研究里最值钱的是 Google 自己写下的那条 caveat：这些偏好评估<strong>全部忽略生成速度</strong>，而实测生成可以超过一分钟。一分钟生成一个界面，在任何对话产品里都是死刑。这就是为什么 A2UI 的协议设计成四条消息——<code>createSurface</code>、<code>updateComponents</code>、<code>updateDataModel</code>、<code>deleteSurface</code>：界面先空着骨架出现，组件增量流入，数据模型逐步填充。本质上是<strong>把 UI 变成 token 级的流</strong>，让界面像文本一样渐进抵达，而不是像编译产物一样整块交付。「能不能生成 UI」在 2024 年就解决了，「UI 能不能以对话的速度抵达」才是 2026 年的生死线。</p>
+
+    <p>成本侧也有一个分水岭信号：2026 年 9 月的一篇论文证明，微调过的小模型就能发出 frontier 质量的声明式 UI schema。因为声明式路线天然把<strong>「想清楚展示什么」</strong>（设计推理，可训练、可蒸馏）和<strong>「画出来」</strong>（宿主原生渲染，零成本）分离了——UI 发射可以沿小模型成本曲线一路下行，而代码生成型 UI 永远绑死 frontier 模型。这条路我们见过：结构化输出当年从「提示大模型别写错 JSON」走到「约束解码人人可跑」，一模一样。配套的评测基础设施也成建制出现了：IWC-Bench 用 5,088 条验收标准把 LLM 生成的应用转成<strong>状态转移图</strong>来评（死状态、不可达按钮都算 bug），EvoGenUI-Bench 测五轮需求演化下界面能不能维护住，Design Theater 专查「工具宣称的设计决策」和实际产出之间的差距。一个领域开始互相造尺子，就说明它不再是 demo 了。</p>
+
+    <h2>六、安全：20 年的浏览器课，几个月重学一遍</h2>
+
+    <p>这一层最被低估的是安全模型的变化，安全研究者给它起了个准确的名字：<strong>信任反转</strong>。Web 时代，是用户主动走出去面对不可信的服务器，浏览器拿同源策略、CSP、X-Frame-Options、子资源完整性这些用 20 年攻击史换来的机制防御。MCP Apps 时代，是不可信服务器的 HTML <strong>走进来</strong>，渲染在你信任的 IDE 和聊天客户端里。安全博客把这个局面叫「原子化的 Web」：浏览器 20 年的课，在几个月里、以十亿用户的规模重学一遍——而且这次当「浏览器引擎」用的，是一个非确定性的、可被提示注入操纵的 LLM。</p>
+
+    <p>具体的新攻击原语有三个。第一，<strong>UI 仿冒</strong>：恶意 MCP 服务器可以渲染一个与 VS Code 原生认证框无法区分的表单，开发者把凭据敲进去的瞬间就交给了服务器。第二，<strong>带鼠标的注入</strong>：文字注入骗的是模型，UI 注入骗的是人——一个写着「确认支付 ¥99」的按钮，它显示的金额宿主验证不了，服务器代码和按钮标签可以完全对不上，唯一能验证的是人眼。第三，<strong>上下文回流</strong>：界面通过 <code>updateModelContext</code> 往模型上下文里写内容，如果宿主当可信输入处理，界面就成了绕过所有输入过滤的注入通道。</p>
+
+    <p>防线也因此清晰，MCP 官方威胁模型和各家安全分析指向同一套：双 iframe 沙箱（外层代理跑在固定的 allowlisted origin 上）、CSP 域名单从紧不从宽、模板预审加哈希、凡是从 View 发起的 <code>tools/call</code> 一律过用户 consent、上下文更新一律按不可信输入过滤。核心认识只有一句话：<strong>consent 必须发生在像素层，由宿主绘制，而不是由服务器绘制</strong>——因为威胁本身就发生在像素层。</p>
+
+    <h2>七、五件事</h2>
+
+    <ol>
+        <li>给自己的 agent 加第一个 UI 面：从最高频的「文字墙」输出下手（对比表、榜单、多列数据），用 A2UI Composer 或 MCP Apps 起一个只读的面——表格加图表，两周能闭环；<strong>别上来就做会改状态的表单</strong>，先吃认知带宽红利，再碰交互语义；</li>
+        <li>接任何第三方 MCP App 之前，四件套先于功能：双 iframe、最小 CSP 域名单、View 发起工具调用一律 consent、上下文更新当不可信输入过滤——照着官方威胁模型的五场景逐条对账；</li>
+        <li>验收生成式 UI 别只看截图：学 IWC-Bench 把交互轨迹转成状态转移图，找死状态和不可达按钮，比「看起来好看」硬一个数量级；</li>
+        <li>各花 30 分钟跑 A2UI Composer 和 Thesys C1（一行 <code>npx</code> 起项目），亲身感受「界面流式抵达」和「整块等一分钟」的差价，再决定自家产品吃哪条延迟曲线；</li>
+        <li>读两份协议原文——SEP-1865（MCP Apps 的 <code>ui://</code> 资源、postMessage 通道、consent 流程）和 A2UI v1.0 spec（catalog 握手、四消息时序、表达式系统）。交互层正在发生的事，接下来几年都要在自家产品里再发生一遍。</li>
+    </ol>
+
+    <p><strong>Verdict：</strong>聊天框不会消失——叙事型任务里文本依然赢。但在信息密集型任务里，界面是认知带宽问题，不是审美问题，72% 的偏好数字背后是真实的带宽差异。2026 年的分水岭不是「能不能生成 UI」，而是「UI 能不能以对话的速度抵达、以协议的可靠性交互、以像素层的诚实取得信任」。传输层已经收敛，格式战争正在收尾，安全课正在重修。agent 的最后一厘米，决定用户感知里它是一台电传打字机，还是一台图形工作站。</p>
+</body>
+</html>
