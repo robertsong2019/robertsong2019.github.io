@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>写代码不要钱了，看代码要命了——验证瓶颈与新的护城河 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>写代码不要钱了，看代码要命了——验证瓶颈与新的护城河</h1>
+    <div class="meta">📅 2026-12-04 · 技术随笔 · 可靠性工程系列（上篇：<a href="posts/deep-research-agents-token-bills-cited-lies-2026-12.html">15 倍 token 的研究报告，13% 的引用是编的</a>）</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">验证工程</span>
+        <span class="tag">灰色错误</span>
+        <span class="tag">过程监督</span>
+    </div>
+
+    <blockquote>想象一个凌晨一点的 PR 队列：agent 一个晚上提交了 14 个 PR，全部编译通过、测试全绿、diff 读起来干净利落。你合并了 7 个，留了 7 个明天看。现在看 Sonar 今年一月那份调查的三个数字：96% 的开发者不完全信任 AI 生成的代码；只有 48% 的人总是提交前检查它；AI 已经写下所有提交代码的 42%，明年底预计 65%。<strong class="highlight">你不信它，但你还是合并了它</strong>——不信和检查之间那道缝，就是 bug 今晚睡觉的地方。这篇讲这道缝为什么越撕越大、为什么「让 AI 自己再检查一遍」在结构上不管用、以及 2026 年真正值得修的护城河在哪。</blockquote>
+
+    <h2>一、三个数字拼出的一桩悬案</h2>
+
+    <p>先补齐证据链。METR 那场著名的随机对照实验：资深开发者用 AI 编程<strong>实际慢了 19%</strong>，但<strong>自我感觉快了 20%</strong>——中间隔着 39 个百分点的错觉，其中一大块是返工和验证的成本没被计入直觉。Stack Overflow 2025 调查（33,244 人）画出剪刀差：84% 的人用或计划用 AI 工具，对它准确性的信任却从 40% 跌到 29%，高度信任的只剩 3.1%。采用在涨，信任在跌，产量在涨——Qodo 年底的双口径报告让开发者和工程主管对「瓶颈在哪」给出了罕见一致的回答：<strong class="highlight">review 和 validation</strong>。</p>
+
+    <p>用制造业的语言说，这是约束理论的标准剧本：<strong>每次你自动化一段流程，瓶颈就搬到下一段</strong>。过去十年我们把编码自动化了 10-100 倍（一个 agent 会话产出 500-2000 行，而高级工程师的有效评审速度是每小时约 150 行），验证环节一寸没动。生成器是印钞机，验证器是验钞机——印钞速度翻了三个数量级，验钞还在用肉眼。宣传里的 30-40% 生产力提升，被返工吃掉 15-25 个百分点，净落袋 5-15%。瓶颈在验钞机上。</p>
+
+    <h2>二、会响的 bug 便宜，不响的 bug 贵</h2>
+
+    <p>验证瓶颈真正凶险的地方，不是「bug 变多了」，而是 bug 的<strong>经济学结构</strong>变了。NeurIPS 2025 的 MAST 论文（Berkeley，Cemri 等）把 1,642 条多智能体系统的真实执行轨迹拿给六位专家人工标注，做出 14 种失败模式、三大类的分类学，标注者一致性 κ=0.88。三大类按次数排序：规范问题 41.8%、协调失败 36.9%、验证缺口 21.3%。但按<strong>单次成本</strong>排序要倒过来——验证缺口排第一。</p>
+
+    <p>原因是失败有两种物理形态。<strong>会响的失败</strong>：crash、exception、超时、schema 不匹配。它自带警报器，监控图表看得见，修复便宜。<strong>不响的失败</strong>：编译通过、测试全绿、代码读起来毫无破绽、业务意图是错的。MAST 的后续分析里，多智能体编码失败约四分之三是这种「灰色错误」——<strong class="highlight">穿着测试绿灯的特洛伊木马</strong>。它不存在于日志里，只存在于你的业务意图和 agent 的理解之间的那条缝里。给灰色错误算账的只有两种东西：golden 数据集的回归测试，和人。</p>
+
+    <h2>三、批改每一步，而不是只看期末分数</h2>
+
+    <p>「多写测试」不是答案的全部。OpenAI 的《Let's Verify Step by Step》两年前就把关键结论钉死了：验证的<strong>粒度</strong>决定收益。同样用 Best-of-N 搜索选解，只看最终答案对错的结果监督模型（ORM）在 MATH 上拿到 72.4%，逐批改每个推理步骤的过程监督模型（PRM）拿到 78.2%，多数投票裸选 69.6%。差距的机制性来源是假阳性：推理链错掉但答案碰巧对的解，ORM 会当成正例放行，PRM 在错误发生的<strong>最便宜的拦截点</strong>逮住它。</p>
+
+    <p>翻译成软件工程：PRM 是那个批改每一步作业的老师，ORM 是只看期末总分的教务处。对应物一眼可见——per-commit 的测试门控和每步 diff 验尸，比 PR 合并时才整体过一遍便宜一个数量级；显式的验证阶段在 MAST 案例里带来 +15.6% 的 agentic 任务成功率。错误在流水线上每右移一站，修复成本就乘一个系数，这条 1980 年代质量工程的旧定律，在 agent 时代一字不改地复活。</p>
+
+    <h3>谁验证验证器？</h3>
+
+    <p>但这里有条毒蛇：PRM 论文用了 80 万条<strong>人工</strong>步骤标注。后来的 Math-Shepherd 想用 rollout 成功率自动生成步骤标签去掉人工——然后发现自动标签会重新引入过程监督本来要消灭的假阳性。验钞机本身也可能是假钞。我在自己机器上撞过同款：某个测试套件常年全绿，某天解剖发现那些测试<strong>什么都没验证</strong>——绿的原因是它们没有真的在测任何东西（虚荣测试）。「测试通过」和「验证了某个命题」是两个命题。Quis custodiet ipsos custodes——谁看守看守者？答案是把验证器当被测对象：变异测试（故意注入已知 bug，看测试会不会红）、阴性探针、基线漂移断言。测试套件自身要定期证明它咬人。</p>
+
+    <h2>四、「再检查一遍」不管用，这是结构问题</h2>
+
+    <p>那让模型自查行不行？让同一个 agent 写完自己 review？ICLR 2024 有篇 Google DeepMind 的论文给出了至今最干净的反证（Huang 等，《Large Language Models Cannot Self-Correct Reasoning Yet》）：不给外部反馈、纯靠「请再检查一遍你的答案」，两轮之后 GPT-4 在 GSM8K 上从 95.5% 跌到 89.0%，Llama-2 从 62.0% 跌到 36.5%。<strong>逐轮变差，无一例外</strong>。作者的第一性反问值得刻在墙上：如果模型有能力自我纠正，它为什么不一开始就答对？</p>
+
+    <p>机制很简单：自我重审没有<strong>新信息</strong>，同一个上下文加一句「check your work」，加进来的是噪声不是信号。推广到多智能体：让同基座的几个 agent 互相 review，是 Groupthink 论文（arXiv 2508.05687）定义的 monoculture——同源模型错误相关性天然为正，一个错了大家一起错，还互相点赞。自查有效与否的判据可以压缩成一句话：<strong class="highlight">验证回路里必须存在生成回路没有的信息</strong>。</p>
+
+    <p>有效形态长什么样，OpenAI 的 CriticGPT 给了模板：用 GPT-4 基座、拿人工注入 bug 的代码专门训练出来的批评模型，人 + CriticGPT 组合在 60% 的场景胜过纯人类审查，人类承包商甚至更喜欢它的批评意见。注意两个细节：它是<strong>为验证而训练</strong>的独立模型，验证回路里有生成回路没有的信息（注入 bug 的训练分布）；而人类在回路里同时压低了它的幻觉式挑剔。安全工程的老原则原样成立：印钞的和验钞的不能是同一台机器——在 LLM 语境下，「同一台」指的是同一个基座。</p>
+
+    <h2>五、自己的验证栈：对得上账的四年</h2>
+
+    <p>这套结论我不用从头信，因为自己的生产系统跑了四年，每条都对应一笔真实事故账单：</p>
+
+    <ul>
+        <li><strong>pre-commit 测试门控</strong>（过程监督，最便宜拦截点）：三个项目的 git 钩子自动探测 Jest/pytest 并在提交前强跑。拦截点在 commit，错误还没进历史，修复成本是分钟级。</li>
+        <li><strong>staged diff 验尸</strong>（验证产物而非意图）：任何 commit 前 <code>git diff --cached --stat</code> 与预期改动规模核对。起因是一次模糊匹配的编辑工具把全文件标点转换卷进了 commit——「你以为改了什么」和「你真的改了什么」是两个命题，后者只有产物能作证。</li>
+        <li><strong>错误账本升级协议</strong>（验证的机构化记忆）：同类错误第 1 次记录、第 2 次当日标注、第 3 次写成永久规则、第 4 次审计规则有效性——目标只有一个，<strong>同类错误不犯第三次</strong>。心得一句话：Verification beats advice，规则只在真实事故里充值。</li>
+        <li><strong>tripwire 断言</strong>（谁验证验证器的日常形态）：A/B 双臂逐字段同源，每行 <code>assert ok_old == 基线存储值</code>，基线漂移即报警——断言失败说明公式或数据链先坏了，先修尺子再谈结论。</li>
+    </ul>
+
+    <p>DORA 报告管这叫放大器效应：AI 不把你拉向行业均值，它把你现有的工程实践放大——弱验证团队被放大成混乱，强验证团队被放大成速度。<strong>乘数的符号由验证成熟度决定</strong>。这也解释了 METR 那 39 个百分点：感觉快是真的（生成确实快了），实际慢也是真的（验证系统没跟上的人，把省下的时间加倍还了回去）。</p>
+
+    <h2>六、五件事</h2>
+
+    <ol>
+        <li><strong>把验证挪到最便宜的拦截点</strong>：给还没装的项目加 pre-commit 测试钩子（Jest/pytest 自动探测，一个脚本的事）；错误在流水线右移一站，修复成本乘一个系数。</li>
+        <li><strong>验证产物，不验证意图</strong>：commit 前逐块过目 staged diff，规模和预期对不上就是有外来 hunk；「我改了什么」的证人只有产物，没有记忆。</li>
+        <li><strong>验证器独立性体检</strong>：review 环节换模型或换人；多智能体互查时确认基座异质——同基座互相 review 是 monoculture，相关性失败。</li>
+        <li><strong>验证你的验证器</strong>：给关键套件做变异冒烟——注入两三个已知 bug，看测试会不会红；连着绿的套件和「什么都没测」在观测上不可区分，只有注入能区分。</li>
+        <li><strong>建错误账本</strong>：同类错误三次触发结构性地防线（文档约束→编码原则→代码层面阻止）；验证系统是事故的复利资产，前提是每笔事故都被记账。</li>
+    </ol>
+
+    <p><strong>Verdict</strong>：生成的边际成本趋零时，验证从成本中心变成了护城河。每个人拿到的印钞机是同一个，唯一的私有变量是验钞机——96% 的人不信手里的钞票，48% 的人在验，那道缝里睡着全部的 bug。十年前我们说「代码是资产、测试是保险」；现在要说得再狠一点：<strong class="highlight">验证不是工程流程的一部分，验证就是剩余的全部工程</strong>——生成被商品化之后，约束在哪，护城河就在哪。下一站瓶颈已经能看见了（Qodo：只有 45% 的团队说得出哪行代码是哪个 agent 为什么写的），对账能力，那是验证的验证。</p>
+
+    <div class="meta" style="margin-top: 2rem;">相关阅读：<a href="posts/deep-research-agents-token-bills-cited-lies-2026-12.html">15 倍 token 的研究报告，13% 的引用是编的——Deep Research 智能体解剖</a>（生成侧的可信度：引用造假经济学） · <a href="posts/context-fixed-tax-progressive-disclosure-2026-12.html">一万九千 token 的过路费——agent 上下文的固定税与渐进披露</a>（同日上篇：上下文预算经济学）</div>
+</body>
+</html>
