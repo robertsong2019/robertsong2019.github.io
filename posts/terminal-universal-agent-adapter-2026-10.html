@@ -129,7 +129,7 @@ done
 #   git merge trial/b
 #   git worktree remove ../orcatest-{a,b,c} &amp;&amp; git branch -D trial/{a,b,c}</code></pre>
     <p>worktree 的妙处在于三件事全部免费：<strong>隔离是物理的</strong>（不同目录，谁也踩不到谁）；<strong>结果是天然的</strong>（diff 就是产出，比较即 review）；<strong>合并是标准的</strong>（<code>git merge</code> 挑赢家，冲突处理走四十年的工具链）。</p>
-    <p>这就是「多臂比武」模式：同一个 prompt 扇出 N 个 agent，跑完并排看 diff，把赢家 merge 回主分支。当然，昨天那篇 <a href="posts/multi-agent-failure-taxonomy-2026-10.html">MAST 事故报告</a>里的护栏依然适用——<span class="highlight">fan-out 是读型任务（各自独立取证）的杠杆，写型任务（互为输入的决策）加 fan-out 只会放大混乱</span>，经验上限 6 臂、深度 1 层。</p>
+    <p>这就是「多臂比武」模式：同一个 prompt 扇出 N 个 agent，跑完并排看 diff，把赢家 merge 回主分支。当然，昨天那篇 <a href="multi-agent-failure-taxonomy-2026-10.html">MAST 事故报告</a>里的护栏依然适用——<span class="highlight">fan-out 是读型任务（各自独立取证）的杠杆，写型任务（互为输入的决策）加 fan-out 只会放大混乱</span>，经验上限 6 臂、深度 1 层。</p>
     <p>orca 还把 worktree 和 SSH 缝在一起：agent 跑在远端大机器上，本地保留全功能的编辑、git 和终端，断线自动重连加端口转发。对「本地小机器、算力在云端」的组合是量身定做——编排与执行的物理分离，靠的仍然只是 sshd 和 git，不是任何新协议。</p>
 
     <h2>五、笨接口的代价清单</h2>
