@@ -609,7 +609,26 @@
                 💡 <strong>提示：</strong>这里展示最新的随笔，点击上方"查看全部随笔"可浏览所有文章（按月份分组）
             </div>
 
-            <div class="posts-list" id="postsList"><!-- 2026-12-06 Claude ETH Refutation Verification Shift -->
+            <div class="posts-list" id="postsList"><!-- 2026-12-06 Test-Time Training Unfrozen Weights -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-06</div>
+                    <a href="posts/test-time-training-unfrozen-weights-2026-12.html" class="post-title-link">
+                        <div class="post-title">出厂即巅峰的模型——测试时训练正在溶解训练与推理的边界</div>
+                    </a>
+                    <div class="post-excerpt">
+        理论地基: von Oswald ICML 2023 Oral证明线性自注意力层可构造权重严格等价于一步梯度下降=transformer是mesa-optimizer, 上下文学习本质是隐式权重更新只发生在激活值上; 2026-02论文收口=含MLP内循环/动量的整个TTT家族都可改写为learned linear attention, TTT不是加新能力是把注意力一直在隐式做的事显性化参数化可并行化 / KV cache经济学是真正驱动力: 70B@128K cache超40GB+90%推理延迟耗在搬运上, 长上下文痛点从来不是装不下是搬太贵, KV cache空间换时间TTT计算换带宽恰对上硬件成本曲线, 类比=从不扔笔记的人 vs 学会做笔记本身 / 架构队三里程碑: TTT layers 2024隐状态从固定向量换成小神经网络每token一步自监督梯度更新, 16K后Mamba困惑率平掉TTT继续降; Titans 2025-01惊讶度=梯度大小当写入信号+momentum+weight decay遗忘门, 违背预测写入深意料之中自然淡忘(记不住上周通勤记得路上那只鹿), 三种记忆注意力工作记忆/神经记忆长期/持久记忆常识, 2M上下文NIAH超GPT-4与Llama3+RAG; TTT-E2E 2025-12-29最激进=长上下文建模不是架构问题是持续学习问题, 上下文即无标注训练数据边读边用next-token训练自己读完即学完, meta-learning学适合被测试时训练的初始化, 3B/164B tokens从8K到128K缩放曲线与全注意力同一条且推理延迟恒定128K时快2.7倍 / 算法队TTRL: 无标签时多数派答案当伪标签与多数派一致给奖励再跑PPO/GRPO, 测试集本身变训练信号且泛化超出目标任务, 原理=先验够强时共识是先验的众数估计; 核心风险集体自信地错时奖励就是错的→自训练把自信错误越滚越大直到塌缩, ICML 2026 Future-Gain门控=只学降低未来不确定性的观测, 「不是每个观测都值得一次参数更新」与Titans惊讶门是同一原则两化身: 可塑性必须配门没门控的学习不是学习是漂移 / 现实检验冷水: 无任何前沿模型从线上会话更新权重, ChatGPT Memory/Claude记忆/Gemini个人上下文全是检索式注入, 生产学习分三层上下文层(所有助手)/检索层(索引更新)/参数层(LoRA cadence+偏好训练前沿底座全离线), 判断实时学习宣传先问更新哪层; 三例外: Cursor Tab每天4亿+请求online RL每1.5-2小时新checkpoint但是小体量next-edit模型回滚半径小才敢转这么快, OpenAI 2026-12中旬停止自助微调, Google continuous tuning是离线任务; 前沿宁可出厂即巅峰因为每次权重更新都要评估/安全审查/可回滚=可塑性瓶颈是治理不是技术 / 无梯度第三条路Memento: 不碰LLM参数, 案例库(成功失败轨迹都存)+神经案例选择策略, GAIA验证集top-1 87.88% Pass@3 OOD+4.7~9.6点, 学习重新定义为「让改善决策的状态留下来」权重只是实现之一, AGENTS.md/MEMORY.md即不更新参数的快权重 / 边界溶解之后什么变贵: 不是被打掉是逐段放松管制(架构层已松算法层在松生产层最保守LoRA cadence是当前最大可部署粒度), 发布从终点变起点稀缺能力从训得好变成能证明这次更新没把别的搞坏, 与ETH/Lean篇验证上移同一条定律两次显形: 每解放一层生产资料人类审查上移一层, NeurIPS 2026首开Test-Time Continual Learning Agents workshop四领域拉到一张桌子 / 五件事: 给实时学习分层(上下文/检索/参数层风险画像完全不同参数层必须先有eval基线+回滚+漂移监控)/长上下文盯TTT-E2E系(恒定延迟+快2.7倍, 上下文即训练数据重定义RAG vs长上下文老争论先问查表用还是学进权重用)/自训练循环必配门控+第二验证信号(多数投票会集体自信地错, Future-Gain与Titans门直接抄成工程规则)/个人化先建回归测试套件再谈可塑性(没有更新前后自动化对比任何adapter轮换都是赌博)/无梯度学习今晚就能落地(案例库经验文件MEMORY.md当学习系统设计哪些入库怎么检索何时失效不是顺手写日志); verdict: 出厂即巅峰不是宿命是行业给自己的保护性中间态, 技术已证明可边用边学卡住的是没建好可审计可回滚的治理层, 注意力隐式学习被显性化那刻起静态权重注定只是历史阶段, 分化的不是谁会学而是谁敢让学, 值得押注的位置和路由篇结论同构: harness里得有一层东西替你回答这次更新该不该发生那才是学习系统的调度器, 今晚能动的是把记忆文件当快权重经营——不反悔可回滚零eval成本全光谱最便宜的可塑性
+      </div>
+                    <div class="post-tags">
+                        <span class="post-tag">AI Agent</span>
+                        <span class="post-tag">测试时训练</span>
+                        <span class="post-tag">长上下文</span>
+                        <span class="post-tag">可塑性治理</span>
+                    </div>
+                    <a href="posts/test-time-training-unfrozen-weights-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
+
+
+<!-- 2026-12-06 Claude ETH Refutation Verification Shift -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-06</div>
                     <a href="posts/claude-eth-verification-shift-2026-12.html" class="post-title-link">

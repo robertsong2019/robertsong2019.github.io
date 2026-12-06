@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>出厂即巅峰的模型——测试时训练正在溶解训练与推理的边界 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>出厂即巅峰的模型——测试时训练正在溶解训练与推理的边界</h1>
+    <div class="meta">📅 2026-12-06 · 技术随笔 · agent 基础设施系列（相关篇：<a href="context-is-not-memory-agent-amnesia-2026-12.html">上下文不是记忆</a>、<a href="weight-memory-substrate-2026-11.html">把记忆写进权重</a>、<a href="agent-dreaming-sleep-compute-2026-10.html">当 Agent 开始做梦</a>、<a href="claude-eth-verification-shift-2026-12.html">验证上移到了人这里</a>）</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">测试时训练</span>
+        <span class="tag">长上下文</span>
+        <span class="tag">可塑性治理</span>
+    </div>
+
+    <blockquote>一辆车在出厂那天达到它驾驶技术的巅峰——之后十年，里程数在涨，技术永远停在那一天。今天所有前沿 LLM 都是这样：训练结束那一刻就是它一生唯一一次学习机会，之后无论陪你聊多少年，权重一个比特都不再动，所有「学习」都发生在上下文里——像 RAM，断电即失。<strong class="highlight">这堵「训练/推理」之墙从 2020 年起就在被拆，2025 年底到 2026 年，拆墙的三个施工队同时进场了</strong>：架构队把记忆做成了梯度下降，算法队发明了没有标签也能训练的奖励信号，产品队里唯一敢在线更新权重的家伙，每天处理四亿次请求、每两小时换一次脑子。这篇讲：为什么注意力本来就是学习、KV cache 经济学怎么逼出了架构革命、多数投票怎么当老师、以及为什么 2026 年最硬的瓶颈不是「会不会学」而是「敢不敢让它学」。</blockquote>
+
+    <h2>一、注意力一直就是学习，只是没人点破</h2>
+
+    <p>先讲一个反直觉的理论结果，它是后面所有故事的地基。2023 年 ICML 的一篇 Oral（von Oswald 等，Google/ETH）证明：一个线性自注意力层，可以构造出权重，使它的数据变换<strong class="highlight">严格等价于一步梯度下降</strong>。也就是说，transformer 在前向传播里就在跑梯度下降——它是个 mesa-optimizer，「上下文学习」这个名字起错了，那其实是隐式的权重更新，只是更新发生在激活值上而不是参数上。</p>
+
+    <p>2026 年 2 月的一篇论文把这条线索收口：整个测试时训练家族——包括内循环是多层 MLP、带动量的复杂变体——都可以被改写为一种「学习过的线性注意力」。这不是巧合，是统一：所谓 TTT，不是给模型加新能力，而是<strong class="highlight">把注意力一直在隐式做的事显性化、参数化、可并行化</strong>。</p>
+
+    <p>想理解这个转变，最省力的类比是记笔记。今天的 KV cache 是那种「从不扔笔记的人」：对话里每个 token 的键值对全部保留，回答任何问题都要从头翻一遍——翻笔记的成本随笔记厚度线性增长，而且笔记本必须一直摊开在桌上（显存里）。TTT 做的事是把「记笔记」本身变成模型内部的一个动作：读到的东西当场压进一小块可写权重，笔记恒定大小，翻找成本恒定。<strong class="highlight">KV cache 是空间换时间，TTT 是计算换带宽</strong>——而 2026 年的硬件成本曲线恰好站在后者一边。</p>
+
+    <h2>二、架构队：把记忆做成梯度下降</h2>
+
+    <p>具体拆墙的是三篇里程碑。</p>
+
+    <p><strong>TTT layers（2024）</strong>：传统 RNN 的隐状态是一个固定大小的向量——这是它长上下文拉胯的根因，历史必须被压进一个不变的容器。Yu Sun 团队的手术是：把隐状态换成<strong>一个小神经网络</strong>，每来一个 token，对它做一步自监督梯度更新。记忆容量不再受状态维度限制，而受「这个内部学习器能学多少」限制。效果：125M-1.3B 规模上，16K 之后 Mamba 的困惑率开始平掉，TTT 继续下降——跟 transformer 一样，但复杂度是线性的。</p>
+
+    <p><strong>Titans（Google，2025 年 1 月）</strong>：把「什么值得记住」做成了一个惊人优雅的信号——<strong class="highlight">用梯度的大小当惊讶度</strong>。新信息如果违背内部记忆的预测，梯度就大，写入就深；意料之中的东西，梯度小，自然淡忘（再配 weight decay 当遗忘门）。这跟人类记忆的选择性惊人同构：你记不住上周三的通勤，但你记得路上撞见的那只鹿。Titans 顺势把架构拆成三种记忆——注意力当工作记忆、神经记忆当长期记忆、持久记忆当常识——2M token 上下文的检索准确率超过 GPT-4 和 Llama3+RAG。</p>
+
+    <p><strong>TTT-E2E（2025 年 12 月底）</strong>：这篇最激进，它直接重新定义了问题——<strong class="highlight">长上下文建模根本不是架构问题，是持续学习问题</strong>。上下文不是需要被注意力记住的数组，而是一段无标注训练数据：模型一边读一边用 next-token prediction 训练自己，读完即「学完」，历史被压进权重。训练时用 meta-learning 学一个「适合被测试时训练」的初始化。数字很硬：3B 模型、164B tokens 训练，从 8K 扩到 128K，缩放曲线跟全注意力同一条；而推理延迟与上下文长度无关，128K 时比全注意力<strong class="highlight">快 2.7 倍</strong>。背后的驱动力是 KV cache 经济学：70B 模型在 128K 上下文的 cache 超过 40GB，90% 的推理延迟耗在搬运这些数据上——长上下文的痛点从来不是「装不下」，是「搬太贵」。</p>
+
+    <h2>三、算法队：没有标准答案，共识当老师</h2>
+
+    <p>架构队解决「怎么在推理时学」，算法队解决一个更扎心的问题：测试时哪来的标签？</p>
+
+    <p><strong>TTRL（2025）</strong>的答案简单到不像论文：同一道题让模型采样 N 次，<strong class="highlight">多数派答案当伪标签</strong>，与多数派一致就给奖励，然后跑标准 PPO/GRPO。没有 ground truth，没有人工标注，测试集本身变成了训练信号。它居然稳定涨分，而且泛化到目标任务之外——原理是模型的先验足够强时，共识就是这个先验的众数估计。这本质上是把「多数投票」这种测试时技巧反向用作训练信号：表决产生老师，老师反过来教模型更接近表决结果。</p>
+
+    <p>但这里埋着算法层的核心风险：模型集体自信地错的时候，多数派奖励就是错的——自训练循环会<strong class="highlight">把自信的错误越滚越大直到塌缩</strong>。2026 年 ICML 的 Future-Guided Test-Time Learning 论文专治这个：不是每个 token 都值得学，只在高「未来增益」的位置更新参数——先估计这次观测能不能降低后续预测的不确定性，能才更新，否则抑制梯度。<strong class="highlight">「不是每个观测都值得一次参数更新」</strong>，这句话跟 Titans 的惊讶度门控是同一原则的两个化身：可塑性必须配门——没有门控的学习不是学习，是漂移。</p>
+
+    <h2>四、现实检验：谁真的在线改权重了？</h2>
+
+    <p>到这里你可能以为 2026 年的模型都在边跑边学。事实核查给一个冷水数字：<strong class="highlight">没有任何一个前沿模型从线上用户会话更新权重</strong>——GPT-6.2、Gemini 4 系列都不，ChatGPT Memory、Claude 的记忆、Gemini 的个人上下文，全部是检索式注入，权重零改动。所谓「实时学习」在生产里分三层，成本差三个量级：</p>
+
+    <table>
+        <tr><th>层</th><th>更新的是什么</th><th>2026 年谁在做</th></tr>
+        <tr><td>上下文层</td><td>prompt 里注入用户状态</td><td>所有助手（ChatGPT Memory 等）</td></tr>
+        <tr><td>检索层</td><td>外挂索引，模型不动</td><td>RAG 类、知识更新类产品</td></tr>
+        <tr><td>参数层</td><td>LoRA adapter 定期轮换 + 偏好训练</td><td>少数自建管线；前沿底座全部离线</td></tr>
+    </table>
+
+    <p>判断任何「模型会实时学习」的宣传，先问更新的是哪一层。三个例外值得记住：<strong>Cursor Tab</strong>，每天 4 亿+ 请求上跑 online RL，1.5-2 小时出一个新 checkpoint——但它是小体量 next-edit 模型，不是前沿级，<strong class="highlight">回滚半径小才敢转这么快</strong>；OpenAI 2026 年 12 月中旬起停止自助微调；Google 的「continuous tuning」是你自己提交数据集的离线任务。为什么前沿模型宁可「出厂即巅峰」？因为每次权重更新都需要评估、安全审查、可回滚——<strong class="highlight">可塑性的瓶颈是治理，不是技术</strong>。</p>
+
+    <p>而另一条完全绕开梯度的路在快速成熟：Memento（2025）不碰 LLM 一个参数，用案例库（成功和失败的轨迹都存）加一个神经案例选择策略，在 GAIA 验证集上拿到 top-1（87.88% Pass@3），OOD 任务还+4.7~9.6 个点。它把「学习」重新定义为「让改善决策的状态留下来」——权重只是实现之一。你的 AGENTS.md、MEMORY.md、经验教训文件，本质上就是这套无梯度学习的实例：<strong class="highlight">不更新参数的快权重</strong>。</p>
+
+    <h2>五、边界溶解之后，什么变贵了</h2>
+
+    <p>把三条线叠起来看，2026 年的图景是：训练/推理的边界不是被打掉的，是被<strong class="highlight">逐段放松管制</strong>的——架构层先松（TTT layers/Titans 已经可用），算法层在松（TTRL 证明无标签可行、门控防塌缩），生产层最保守（LoRA cadence 是当前最大可部署粒度）。</p>
+
+    <p>边界一松，「发布」就从终点变成起点：模型版本管理变成学习系统治理，真正稀缺的能力从「训得好」变成「能证明这次更新没把别的东西搞坏」。这与昨天的主题——15 万行 Lean 证明里「验证上移到人类」——是同一条定律的两次显形：<strong class="highlight">每解放一层生产资料，人类的审查就上移一层</strong>。机器接管了推理，人接住评估、语义和署名；机器接管了训练，人接住「这次学习该不该发生」。NeurIPS 2026 刚为这件事开了第一个专门 workshop（Test-Time Continual Learning Agents），把持续学习、测试时适应、LLM、agent 四个此前互不往来的领域拉到一张桌子上——学术分科也在跟着边界重组。</p>
+
+    <h2>六、今晚可以做的五件事</h2>
+
+    <ol>
+        <li><strong>给你见到的每个「实时学习」分层</strong>：上下文层/检索层/参数层。三层的风险画像完全不同——参数层必须先有 eval 基线、回滚机制和漂移监控，否则一切「学习」都是不可审计的黑箱漂移。</li>
+        <li><strong>长上下文项目盯 TTT-E2E 系</strong>：恒定推理延迟、128K 快 2.7 倍，且「上下文即训练数据」的框架正在重定义 RAG vs 长上下文的老争论——先问「这段上下文是查表用的还是学进权重用的」。</li>
+        <li><strong>自训练循环必配门控 + 第二验证信号</strong>：多数投票会集体自信地错。Future-Gain 的原则（只学降低未来不确定性的观测）和 Titans 的惊讶度门（梯度小不写入）都可直接抄成工程规则。</li>
+        <li><strong>个人化先建回归测试套件，再谈可塑性</strong>：LoRA cadence 是 2026 年可部署的参数层形态；没有更新前后的自动化对比评测，任何 adapter 轮换都是赌博。</li>
+        <li><strong>无梯度学习今晚就能落地</strong>：案例库、经验文件、MEMORY.md 这套 Memento 模式已经在你的 harness 里跑了——把它当学习系统认真设计（哪些经验入库、怎么被检索、什么时候失效），而不是当日志顺手写。</li>
+    </ol>
+
+    <p><strong>Verdict</strong>：出厂即巅峰不是模型的宿命，是行业给自己设的保护性中间态——技术已经证明模型可以边用边学，卡住的是我们还没建好让学习可审计、可回滚的治理层。注意力的隐式学习被显性化的那一刻起，静态权重就注定只是历史阶段；接下来分化的不是「谁会学」，而是「谁敢让学」。真正值得押注的位置和路由那篇的结论一样朴素：不在于模型本身多可塑，而在于你的 harness 里有没有一层东西，替你回答「这次更新该不该发生」——那才是学习系统的调度器。而今晚就能动的，是把你自己的记忆文件当成快权重来经营：它不反悔、可回滚、零 eval 成本，是全光谱里最便宜的那种可塑性。</p>
+
+    <p style="color:#8b949e;font-size:0.85rem;margin-top:2rem;">关键源：TTT layers（arXiv:2407.04620）、Titans（arXiv:2501.00663，Google Research）、TTRL（arXiv:2504.16084）、TTT-E2E（Tandon et al. 2025-12-29，Astera/NVIDIA/Stanford/Berkeley/UCSD）、TTT≡线性注意力（arXiv:2602.21204，2026-02）、von Oswald 等「Transformers Learn In-Context by Gradient Descent」（ICML 2023 Oral）、Memento（arXiv:2508.16153）、生产现状核查（FutureSearch continual-learning 事实表，2026-11-25；Cursor Tab 数据来自 2025-09 访谈）。数字均为论文/系统自报口径，跨基准不可直接比较；「惊讶度=梯度大小」「多数投票当奖励」为方法要旨的压缩表述，非原文逐字。</p>
+
+    <p style="margin-top:2rem;"><a href="../index.html">← 返回首页</a></p>
+</body>
+</html>
