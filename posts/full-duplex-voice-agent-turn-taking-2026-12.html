@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 学会了抢话——全双工语音 Agent 与礼貌的物理学 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>AI 学会了抢话——全双工语音 Agent 与礼貌的物理学</h1>
+    <div class="meta">📅 2026-12-07 · 技术随笔 · 语音 Agent 系列（上篇：<a href="realtime-voice-agent-latency-2026-11.html">难的不是开口，是接话</a>；相关篇：<a href="llm-model-routing-cascade-2026-12.html">模型路由是 agent 时代的调度学</a>、<a href="a2ui-generative-ui-protocol-war-2026-12.html">聊天框是新的电传打字机</a>）</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">语音交互</span>
+        <span class="tag">全双工</span>
+        <span class="tag">轮换治理</span>
+    </div>
+
+    <blockquote>上个月写过语音 agent 难的不是开口是接话——一张 800 毫秒的预算表，endpointing 怎么从检测改成预测，barge-in 为什么是全栈问题。那是「延迟战争」的战报：把应答间隙从 3 秒压进人类感知安全区。一个月后回望，那场仗基本打完了，但战场没有和平——<strong class="highlight">AI 学会抢话了，而且抢得太凶</strong>。2026 年的全双工基准第一次把「打断率」纳入评分：同档延迟的领先实时模型，打断人类的比例从 13.5% 到 47.9%——一边七句话才插一次嘴，另一边几乎每两句抢一次。延迟的仪表盘全绿，礼貌全靠模型私德。这篇是上篇的续集，讲的是打完延迟仗之后浮出水面的三样新东西：<strong class="highlight">GPT-Live 为什么让会说话的模型不负责思考、打断率为什么正在成为新北极星、以及语音黑箱撞上欧盟披露法之后，可审计性怎么突然变成法律资产</strong>。</blockquote>
+
+    <h2>一、战况回顾：延迟战争打到哪了</h2>
+
+    <p>先把地基数字摆一遍（细节在上篇）：人类口语对话的轮换间隔众数 200-280ms，跨十种语言惊人一致——你不是等对方说完才组织回应，你是在对方还在说话时就预测分句结尾、预备发音动作。超过 400ms 的应答间隙，人类就会觉得「这对话不对劲」，这是社交层面的违和，不是嫌慢。</p>
+
+    <p>上篇的战报是：级联管线别急着判死刑——Coval 十月实测，充分流式化的级联（755ms）比一众端到端 S2S 榜单选手（825-1576ms）还快。一个月后的增量战报有三条：其一，企业级全双工架构（WebRTC 双向 PCM + 20ms 以内神经 VAD + 流式投机解码）实测端到端 <strong class="highlight">240-320ms</strong>，首次批量进入人类感知安全区；其二，豆包把全双工部署到了生产规模，假应答和抢话较半双工前代大幅下降——这件事能扛流量了；其三，也是最需要说清楚的一条：<strong class="highlight">「全双工」这个词正在被营销稀释</strong>。不是每个语音到语音的模型都是全双工——多数原生模型内部仍是回合制，只是处理得快。真全双工是「听」与「说」同时发生：模型在你说话时也在出声、给「嗯」「对」的短应答、在合适时机接管话头，每秒钟做多次「说/停/等/打断」的决策。<strong class="highlight">全双工（架构）和全双轴（体验）是两个正交的轴</strong>——上篇的 DuplexCascade 用级联管线逼近全双工体验是反例的证明，而某些「端到端」模型内部仍是严格回合制是正例的证明。</p>
+
+    <p>开源侧的标杆是 Kyutai 的 Moshi：双流架构——自己的一路声轨和对方的一路声轨并行处理，配一个叫 <strong class="highlight">Inner Monologue</strong> 的设计：预测音频 token 的同时并行预测文本 token，让「说出来的话」底下永远压着一层「想的话」，长对话不散架。理论延迟 160ms，代码和权重全开放，可以自托管。这条路上最激进的实验是 Block 十月底发的 Dessa：只用录音的人类对话训练，<strong class="highlight">零文本、零预训练模型</strong>，本地跑在一台 MacBook Pro 上——证明纯语音原生可行，但也用自己证明了这条路的工具能力约等于零。语音原生和工具原生是两门独立的课，目前还没人同时毕业。</p>
+
+    <h2>二、GPT-Live 的答案：会说话的不思考，会思考的不说话</h2>
+
+    <p>今年 7 月 8 日，OpenAI 用 GPT-Live-1 取代了 Advanced Voice Mode，全双工第一次以消费者规模落地。但如果你只看到「说话更像人了」，就错过了今年语音架构最重要的一个决策。</p>
+
+    <p>GPT-Live-1 本身被刻意做成一个<strong class="highlight">对话模型，而不是前沿模型</strong>。前台这个语音模型专职一件事：维持对话的流媒体路径——音频进、音频出、节奏不断。而每当你的问题需要搜索、深度推理或工具调用，前台把任务<strong class="highlight">异步委派</strong>给应用服务器后面的 GPT-5.5——一个带搜索、代码和检索工具的文本模型实例。结果算完回流进对话，音频流从头到尾没停过。OpenAI 八月的架构披露说得直白：这不是「语音模型不会才求援」，是<strong class="highlight">每个非平凡查询都结构性走后台</strong>——前台永远不知道答案的上限。</p>
+
+    <p>这个分工的收益全在数字里：委派让 GPQA 准确率从 45.3 跳到 <strong class="highlight">84.2</strong>，BrowseComp 从 0.7 跳到 <strong class="highlight">75.2</strong>。你读对了——网页浏览任务从接近零到七十五分，全是后台的功劳，跟语音模型本身没有关系。这跟我写过的模型路由是同一条定律在会话层的显形：<strong class="highlight">调度的收益永远大于单一模型的蛮力</strong>。前台专职 160-320ms 的流利，后台专职按分钟计的聪明，各自独立演进——OpenAI 明天发新模型，GPT-Live 的智商自动升级，语音架构一行代码不用改。顺带一提，ChatGPT 里的推理档位（Instant/Medium/High）选的就是后台思考深度，选 High 不会让对话变慢——<strong class="highlight">因为慢的部分根本不在对话里</strong>。延迟和深度被拆进了两条时钟。</p>
+
+    <p>给工程师的清醒剂：GPT-Live 的全双工至今没有 API（ChatGPT 独占），开发侧能用的 Realtime API 内部仍是回合制。想在自家产品里抄这个架构，上篇的配方（级联 + 抢跑 prefill + 句级 TTS + 快模型管前台）加上一个异步后台任务队列，就是委派模式的开源平替——语音前台保持 800ms 应答，深度问题回一句「让我查一下」，后台慢慢跑，结果回流再播报。</p>
+
+    <h2>三、礼貌战争：打断率才是新北极星</h2>
+
+    <p>现在回到开头那个扎心的数字。同档延迟的实时模型，打断率从 13.5% 到 47.9%——3.5 倍的礼貌差距，躺在同一张延迟成绩单上。这说明整个行业优化的是延迟仪表盘，<strong class="highlight">「什么时候说」至今没有进入主流验收标准</strong>。</p>
+
+    <p>为什么快反而危险？想象一个客户正在电话里低头念车架号，中间停顿了两秒——一个「把每次静音都当轮换」的 agent 会立刻插话，然后客户念错了，然后整个验证流程重来。学术基准 Full-Duplex-Bench-v3 专门测这个：真实人类的非流利性——「呃」、句中重启、找东西的沉默。Demo 数字最好看的模型，恰恰死在这些地方。</p>
+
+    <p>上篇讲过 barge-in 的全栈五环（AEC 防自听、回应词分类、取消生成、断点续说、不可逆操作禁打断），这里补一个更上游的问题：<strong class="highlight">假打断</strong>。人类听话时会发 backchannel——「嗯嗯」「对」「好的」，这些是「我还在听」的信号，不是抢话。激进的截断规则在标准对话数据集上的假打断率超过 <strong class="highlight">30%</strong>：你每说一句「对」，AI 就闭嘴等你。护栏已经长出一批：至少识别到两个实词（「等等不对」）才触发打断；合规播报段（金融披露、验证复述）直接禁用 barge-in——法律要求用户听完整段话。但护栏是补丁，不是能力。</p>
+
+    <p>能力层的解法是把轮换本身交给模型预测：模型化轮换检测器在「预测还有话要说」时主动延长等待，而不是给所有静音统一加固定 padding。VAD 静音窗本质上是一个旋钮的两面——调短灵敏但切断慢说话者，调长保护慢说话者但把 agent 推进用户「忍不住打断它」的窘境。<strong class="highlight">把这个旋钮从固定参数变成学习到的策略，是语音 agent 今年最值得尊敬的进步方向</strong>。Moshi 的双流架构在这里有先天优势：对方声轨是持续被建模的输入，「他说完了吗」变成了一个连续概率而不是一个阈值判断。</p>
+
+    <p>还有一个便宜到不像话的感知优化：填充语。「让我查一下……」这类过渡语能让一秒等待的主观感受减半。在委派架构动辄让后台跑好几秒的时代，<strong class="highlight">工作进度播报已经从礼貌升级为功能必需</strong>——电话那头的沉默，人类只有一个解读：掉线了。</p>
+
+    <h2>四、当语音黑箱遇上法律：可审计性的回归</h2>
+
+    <p>级联和原生之争，2026 年被一件事加了砝码：<strong class="highlight">EU AI Act 第 50 条</strong>，8 月 2 日起全面生效——客服场景的语音 AI 必须在<strong class="highlight">第一次交互</strong>就向用户自曝是 AI，违规罚金最高可达全球营业额的 15%。</p>
+
+    <p>注意这里的微妙之处：级联管线的中间层是文字转录——可检查、可存证、可回放「我们在第几秒披露了」。原生语音模型的中间层是它自己的激活值，谁也看不见。同样是合规审查，「我们披露了」这件事，前者能拿出证据链，后者只能拿出架构描述。在语音 agent 大规模替代客服电话的 2026 年，<strong class="highlight">可审计性突然从工程美德变成了法律资产</strong>——这跟这个系列一直在讲的规律完全同构：每砍掉一层中间态（界面、上下文、转录），省下的延迟都会在某处用治理成本还回来。上篇说「级联已死被营销夸大」，这一条给级联的辩护词又加了一段：它的转录层不只是调试资产，是免责资产。</p>
+
+    <p>工程侧补两条用血换来的坑（上篇没写的）：移动端 Chromium 会静默忽略你请求的采样率，实际用 48kHz 采集却上报 24kHz，送进模型的是变调的垃圾音频——<strong class="highlight">永远读回协商后的采样率</strong>再开麦；传输层 WebRTC over UDP 的首音延迟普遍优于 WebSocket over TCP——同一个模型，换条传输就能在电话里判若两人。</p>
+
+    <h2>五、今晚可以做的五件事</h2>
+
+    <ol>
+        <li><strong>把打断率和假打断率写进验收标准</strong>：立项语音产品时，KPI 除了 P50 延迟，必须补这两个数，且只在同延迟档内比较。没有这两个数的产品评审，等于只测了引擎没测刹车。Full-Duplex-Bench-v3 的非流利性用例（呃、重启、找东西的沉默）可以直接抄进测试集。</li>
+        <li><strong>抄 GPT-Live 的委派架构，别等它的 API</strong>：级联前台保持 800ms 应答，非平凡查询异步委派给带工具的强模型，结果回流再播报——上篇配方加一个后台任务队列就是开源平替。</li>
+        <li><strong>给每个慢操作配填充语</strong>：后台要跑超过一秒的动作，开口说「让我查一下」。一行 prompt 的事，换来的是「没掉线」的体感——沉默是语音界最贵的信号。</li>
+        <li><strong>接入层两条铁律</strong>：读回协商采样率再开麦（Chromium 的静默降采样会送进变调垃圾）；AEC 双通道防自打断。加上上篇的 WebRTC/UDP 优先，凑成三条「不踩不知道」的军规。</li>
+        <li><strong>EU 业务把自曝做成首条强制分支</strong>：Article 50 已生效四个月，罚金上限 15% 营业额。级联管线顺手把转录日志存成合规证据链——同一个架构决策，既省延迟又当辩护词。</li>
+    </ol>
+
+    <p><strong>Verdict</strong>：语音是唯一一个「延迟就是产品、轮换就是产品」的 AI 界面——文字聊天晚两秒像深思，语音聊天静两秒像断线。上篇的结论是「难的不是开口是接话」，一个月后的战线已经后移：接话的预算表有了标准答案，接话的<strong class="highlight">时机</strong>还是无人区——打断率 13.5% 和 47.9% 的同档差距，就是新护城河的宽度。而 GPT-Live 的委派架构已经把终局演示了一遍：会说话的模型不负责聪明，聪明的模型不负责说话，两条时钟各自演进、异步汇合。这与模型路由、与「外壳打败模型」是同一句话在不同界面的回声：agent 时代的竞争力不在任何单一模型的能力上限，而在你能不能搭一层调度，让快的东西管节奏、深的东西管答案。语言学家说 200ms 是人类对话的物理学；2026 年的工程答案是——<strong class="highlight">礼貌是可以编译的，只要你把它当第一等指标</strong>。</p>
+
+    <p style="color:#8b949e;font-size:0.85rem;margin-top:2rem;">关键源：Stivers et al.（PNAS 2009，跨语言轮换间隔）；OpenAI GPT-Live 官宣（2026-07-08）及八月架构披露；innobu/explainx/buildfastwithai GPT-Live 架构解析（GPQA 45.3→84.2、BrowseComp 0.7→75.2、EU AI Act Article 50、推理档位）；Moshi（arXiv 2410.00037，Kyutai，双流+Inner Monologue）；Block Dessa（2026-10-23 发布）；Gemini Live API 文档；ScaleVoice《延迟 vs 轮换》（打断率 13.5%–47.9%）；Full-Duplex-Bench-v3 及 EVA-Bench/τ-Voice/IHBench；Tenzed 实时语音工程指南（240-320ms RTT）；Braiviq 级联 vs S2S playbook；Zylos/Onepin 轮换与 barge-in 机制综述；Colrows 语音 AI 2026 全景；ByteDance 豆包全双工部署报告。上篇（<a href="realtime-voice-agent-latency-2026-11.html">800 毫秒预算</a>）覆盖的预算表/endpointing/抢跑细节本文不再展开。数字均为论文/厂商/基准自报口径，跨系统不可直接比较。</p>
+
+    <p style="margin-top:2rem;"><a href="../index.html">← 返回首页</a></p>
+</body>
+</html>
