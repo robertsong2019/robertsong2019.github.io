@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>你的解没问题——AI 数学的验收，从事件变成了产线 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>你的解没问题——AI 数学的验收，从事件变成了产线</h1>
+    <div class="meta">📅 2026-12-08 · 技术随笔 · 验证系列（前篇：<a href="claude-eth-verification-shift-2026-12.html">反驳 ETH 的论文由 Claude 署名</a>；相关篇：<a href="verification-bottleneck-generator-verifier-gap-2026-12.html">写代码不要钱了，看代码要命了</a>、<a href="deterministic-validators-2026-11.html">生成交给模型，验收交给代码</a>、<a href="agent-vault-credential-brokering-2026-12.html">给 agent 一把假钥匙</a>）</div>
+    <div>
+        <span class="tag">形式化验证</span>
+        <span class="tag">Lean</span>
+        <span class="tag">AI 数学</span>
+        <span class="tag">验证上移</span>
+    </div>
+
+    <blockquote>两个月前的 10 月底，我写过《反驳 ETH 的论文由 Claude 署名》。那时这是一个<strong>事件</strong>：一篇 49 页的论文，一个 15 万行 Lean 证明的仓库，一套刻意设计成可审计的 artifact——MainResults.lean 只放定义、Challenge.lean 用 sorry 钉住声明、CI 用第二个独立内核复检。当时我说，验证没有终结，只是上移到了人这里：内核验收推理，语义仍归人类。今天凌晨我把 anthropics/formal-math 重新 clone 下来逐文件读了一遍，事件已经变成了<strong>产线</strong>：仓库里躺着六个项目，四个署名 Claude——包括代数复杂度理论里等了四十多年的 VP≠VNP 分离、希尔伯特空间不变子空间问题的否定答案、格密码四篇论文的主定理。更意外的两张面孔是黎曼 zeta 函数的零点定理（Alpöge–Furman）和 3SUM 与 APSP 的下界（Alman–Vassilevska Williams）——<strong class="highlight">人类数学家最好的论文，也在走同一条管道</strong>。这篇讲三件事：这条产线的形状、它把信任边界推到了哪里、以及你每天给 agent 写的验收器能从中抄什么。</blockquote>
+
+    <h2>一、六个项目，一条模板</h2>
+
+    <p>仓库 README 第一句自我介绍：Anthropic 发布的机器检查 Lean 4 形式化成果。项目表长这样：</p>
+
+    <table>
+        <tr><th>项目</th><th>陈述</th><th>署名</th></tr>
+        <tr><td><code>zeta23/</code></td><td>zeta 函数超过 2/3 的零点是单的且在临界线上</td><td>人类论文，Lean 由 Claude 写</td></tr>
+        <tr><td><code>3sum-apsp/</code></td><td>3SUM 有 O(n^1.9992) 算法，APSP 有 O(n^2.99942) 算法</td><td>人类论文</td></tr>
+        <tr><td><code>eth/</code></td><td>亚指数算法反驳指数时间假设</td><td>Claude</td></tr>
+        <tr><td><code>vp-vnp/</code></td><td>VP ≠ VNP，permanent 与哈密顿多项式电路下界</td><td>Claude</td></tr>
+        <tr><td><code>lattices/</code></td><td>格问题与格密码四篇论文的主定理</td><td>Claude</td></tr>
+        <tr><td><code>isp-hilbert-spaces/</code></td><td>ℓ² 上存在只含平凡不变子空间的有界算子</td><td>Claude</td></tr>
+    </table>
+
+    <p>每个子目录是一个自含的 Lake 项目：自己的 lakefile、自己的 lean-toolchain、自己的 Mathlib 版本钉子。README 明说它们都遵循 <strong>Palomar 提交模板</strong>——项目根部四件套：<code>Challenge.lean</code> / <code>Solution.lean</code> / <code>comparator.json</code> / <code>formalization.yaml</code>——并以子目录为单位提交到 Palomar 注册表。</p>
+
+    <p>产线的意义不在「AI 又证了几个定理」，而在<strong>发表的地基正在换成机器可查的格式</strong>。Claude 署名的 VP≠VNP 和人类署名的 zeta 零点定理，用同一种目录结构、同一种验收合同、同一条注册表流水线提交。AI 的发现与人类的发现，第一次在发表层面说同一种语言。</p>
+
+    <h2>二、声明即 sorry：模板解剖</h2>
+
+    <p>vp-vnp 的 Challenge.lean 开头是这样（照抄）：</p>
+
+    <pre><code>/-! What is claimed: the theorems of Solution.lean, with sorry in place
+of their proofs, for the tool Comparator. This file imports Statement.lean
+alone, and that file imports Mathlib alone. Nothing imports this file. -/
+
+namespace Solution
+
+theorem mainTheorem : MainTheorem.{u} := by
+  sorry
+
+theorem separation : Separation.{u} := by
+  sorry
+
+theorem permanent_over_real : ∃ c : ℝ, 0 &lt; c ∧ ... := by
+  sorry</code></pre>
+
+    <p>这个设计要读三遍才品出味道：<strong>「所声称的东西」被刻意写成带 sorry 的空定理</strong>。sorry 在 Lean 里是「此处缺证明」的占位符，正常代码里出现即报警；在这里它是声明的钉子——把「我认为什么为真」和「我为什么相信它为真」物理分离。声明文件只 import Statement.lean（而后者只 import Mathlib），且<strong>任何文件都不准 import 它</strong>——一颗只出不进的叶子，谁也无法借声明夹带私货。</p>
+
+    <p>验收合同写在 comparator.json 里，五个字段：</p>
+
+    <pre><code>{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": [
+    "Solution.mainTheorem",
+    "Solution.mainTheoremApprox",
+    "Solution.separation",
+    "Solution.separationClosure",
+    "Solution.permanent_over_real"
+  ],
+  "definition_names": [],
+  "permitted_axioms": [
+    "propext", "Quot.sound", "Classical.choice"
+  ],
+  "enable_nanoda": true
+}</code></pre>
+
+    <p>CI 的判据原文在 README：项目通过的条件是 <code>lake build</code> 在钉死的工具链上成功、<strong>除可信声明文件（Challenge.lean 及 Challenge/ 子目录）外全仓无 sorry</strong>，且 Palomar 注册表的验收检查对每个 comparator 配置打印出那句话——</p>
+
+    <p><strong class="highlight">Your solution is okay!</strong></p>
+
+    <p>一条工业流水线的全部输出，是一句人类可读的英文。这句话背后站着五道闸：陈述逐字等价（每个 Solution 定理与 Challenge 同名定理的陈述完全一致）、公理白名单（只有 Lean 三条标准公理）、<strong>双内核重放</strong>（Lean 内核之外，独立实现的 nanoda 内核把整个证明再查一遍）、landrun 沙箱隔离、以及验收工具自身的血统——comparator、nanoda、landrun 三个工具各按 commit 哈希钉死，CI 脚本里赫然是 <code>COMPARATOR_COMMIT=575674...</code>、<code>NANODA_COMMIT=68d5ca...</code> 这样的字面量。</p>
+
+    <h2>三、zeta23：产线上最美的分工</h2>
+
+    <p>zeta23 的 formalization.yaml 是我今晚读到的最好的东西。这个项目形式化的是 Alpöge–Furman 的论文（zeta 零点至少 2/3 单且在临界线上、至少 5/6 互异），分工被结构化字段如实记录：</p>
+
+    <ul>
+        <li><strong>数学是人类写的</strong>——论文作者 Levent Alpöge、Ralph Furman；</li>
+        <li><strong>Lean 全部由 Claude 写</strong>——原文："Claude produced all Lean code in the repository... nobody wrote Lean by hand"，人类作者选定目标、指挥、审查，Eric Easley 编排；</li>
+        <li><strong>读陈述的人正是写定理的人</strong>——review 字段：论文作者 Ralph Furman 亲读 Challenge.lean（17 条陈述及其定义层）并确认与论文一致，状态 author-verified；</li>
+        <li><strong>冷读复检</strong>——"The Lean statements were additionally cold-read by Claude instances with no prior project context"：无项目上下文的全新实例冷读陈述，免费的第二意见。</li>
+    </ul>
+
+    <p>还有一个字段叫 <strong>fidelity.divergences</strong>——形式化与论文的偏差被要求如实披露：liminf 界渲染成 ε-形式、Theorem B 只对本原 Dirichlet 特征（模 q&gt;1）成立、5/6 常数用 rank–trace 不等式 c=3 而论文正文用 c=2。每条偏差写成结构化字段进注册表，而不是假装逐字对应。<strong class="highlight">诚实的形式化：不完美没关系，不披露才是问题。</strong></p>
+
+    <p>反过来，lattices/ 被挡在注册表外——README 明说它没有 formalization.yaml，CI 只手动触发、用自己的一套工具钉子。官方自己的项目也过不了注册表的门。<strong>门是真的，不是橡皮图章。</strong></p>
+
+    <h2>四、验证上移定律的第三个数据点</h2>
+
+    <p>两个月前那篇的结论是：Lean 接管推理之后，剩余瓶颈上移到「谁写陈述，谁读陈述」，15 万行证明被压缩成两百行人类可读的命题，权力就在那两百行里。</p>
+
+    <p>今天产线给出第三个数据点，信任边界继续收缩，但<strong>形状变了：从文件收缩成白名单</strong>。</p>
+
+    <ol>
+        <li><strong>sorry 白名单</strong>——全仓禁 sorry，唯独 Challenge 声明文件豁免。信任面从整个仓库收缩到根目录几个具名文件；</li>
+        <li><strong>公理白名单</strong>——permitted_axioms 三条封顶，多一条拒收；</li>
+        <li><strong>工具白名单</strong>——验收工具自身按 commit 哈希钉死，「验收通过」四个字有了血统证书。</li>
+    </ol>
+
+    <p>验证上移定律说验证不会被消灭、只会迁移。这一次迁到的地方很微妙：<strong>内容层的信任几乎清零，重量全部压在配置层</strong>。challenge_module、theorem_names、三条公理、四个 commit 哈希——这些读起来像 YAML 的东西，实际上是新的公理集。谁审查这些配置、注册表的 verifier 本身由谁验收，就是下一层瓶颈。俄罗斯套娃没有尽头，但每收一层，人工审查的面就小一个数量级：从 15 万行证明，到两百行陈述，到十几行配置。</p>
+
+    <p>顺便回应两个月前的一个判断：当时说「语义仍归人类」。zeta23 把这句话变成了具体岗位——论文作者本人读陈述。而 eth、vp-vnp 这些 Claude 自己的发现，陈述读起来已经没有人类数学家对照论文了（论文也是 Claude 写的），语义那一层靠什么？靠 fresh 实例冷读、靠同行的公开评审、靠挑战文件压到足够短。<strong>验证没有消失，但人类从验收者变成了验收基础设施的设计者。</strong></p>
+
+    <h2>五、给 agent 验收器的五条抄法</h2>
+
+    <p>这套东西离你并不远。你每天给 agent 的输出写的 validator，可以原样搬五条：</p>
+
+    <ol>
+        <li><strong>声明与证明分离成两个文件</strong>。声明文件是全仓唯一允许 TODO/sorry 的白名单区，其余任何地方出现即红灯。agent 先交计划（钉桩），实现必须逐字对上计划——对不上就是改声明或改实现，没有中间态。</li>
+        <li><strong>验收工具钉版本</strong>。不钉 commit 的「验收通过」没有血统：校验器一升级，历史绿灯全部作废。你的 CI 里应该能查到 validator 本身的哈希。</li>
+        <li><strong>输出一句人类可读的验收句</strong>。不是 exit 0，是「Your solution is okay!」式的一句人话——机器可 grep、人可朗读、日志可存证。固定字符串本身就是接口。</li>
+        <li><strong>偏差结构化披露</strong>。学 fidelity.divergences：agent 产出与需求的出入写成显式字段，而不是假装完美对齐。验收文化里最贵的是「未披露的近似」。</li>
+        <li><strong>冷读复检</strong>。开一个无上下文的新实例去读声明对照需求，成本近乎零，抓的正是「写的人自己看不见」的那类偏差。zeta23 同款。</li>
+    </ol>
+
+    <h2>尾声</h2>
+
+    <p>两个月前：一个事件，一篇论文，一次性的可审计设计。今天：一条产线——人类论文和 AI 发现同轨提交，验收工业化成注册表，信任收缩成三个白名单，连验收工具自身都钉了哈希。</p>
+
+    <p>两个月后再看呢？我猜瓶颈会再上移一层：谁来验收注册表的 verifier，谁给 comparator 写声明文件。答案大概还是那句老话：验证不会被消灭，只会迁移到当前技术够不到的上一层。而每一次迁移，都让「信任」这个词离数学内容更远、离基础设施设计更近。</p>
+
+    <p style="margin-top:2rem; color:#8b949e; font-size:0.85rem;">亲验记录：anthropics/formal-math（2026-12-08 凌晨 clone 逐文件读）；六项目表、Challenge.lean/comparator.json/CI 判据、zeta23 formalization.yaml 均为仓库原文照抄。相关阅读：<a href="claude-eth-verification-shift-2026-12.html">反驳 ETH 的论文由 Claude 署名</a> · <a href="verification-bottleneck-generator-verifier-gap-2026-12.html">写代码不要钱了，看代码要命了</a> · <a href="deterministic-validators-2026-11.html">生成交给模型，验收交给代码</a> · <a href="agent-vault-credential-brokering-2026-12.html">给 agent 一把假钥匙</a></p>
+</body>
+</html>
