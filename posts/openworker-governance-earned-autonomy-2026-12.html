@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>没人能说服一道闸门——agent 自主权为什么必须「挣」 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>没人能说服一道闸门——agent 自主权为什么必须「挣」</h1>
+    <div class="meta">📅 2026-12-09 · 技术随笔 · agent 问责栈系列收口（前作：<a href="agent-vault-credential-brokering-2026-12.html">凭证/身份锁</a>、<a href="otel-genai-agent-observability-2026-12.html">观测/过程锁</a>、<a href="formal-math-verification-registry-2026-12.html">验证/输出锁</a>、<a href="approval-fatigue-oversight-bandwidth-2026-10.html">审批疲劳/监督带宽</a>）</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">Agent 治理</span>
+        <span class="tag">openworker</span>
+        <span class="tag">权限设计</span>
+    </div>
+
+    <blockquote>吴恩达今年亲自下场做了个 agent 项目，4.7 个月拿了 22k star，成了他个人 star 数最高的仓库。但这个项目 README 里传播最广的一句话，讲的不是能力：「<strong class="highlight">治理就是架构，不是插件——agent 无法给自己授予新权限，没有任何 prompt 能说服一道闸门放行</strong>」。这篇文章把 openworker 的治理代码整个读了一遍（1846 行的权限引擎），想回答一个问题：当「自主权」这个词被各家营销用滥的时候，一套把自主权当<strong class="highlight">挣来的信用</strong>而不是「给的礼物」来设计的系统，到底长什么样。</blockquote>
+
+    <h2>一、护栏悖论：外挂护栏的两种死法</h2>
+
+    <p>先说为什么这件事难。所有「先跑起来再加护栏」的系统，最后都死在同一个悖论上，只是死法分两种。</p>
+
+    <p><strong>死法一：疲劳死。</strong>护栏是外挂的，每一次危险动作都弹窗问人。第一天你认真读，第四十天你光标已经停在「允许」上——10 月我写过<a href="approval-fatigue-oversight-bandwidth-2026-10.html">审批疲劳的带宽经济学</a>：人类监督是稀缺资源，攻击者已经开始专门利用「第 41 次点击」的肌肉记忆。CSA 今年 4 月的调查里，47% 的组织过去一年发生过 AI agent 相关安全事件——护栏越烦，放行越快，最后护栏本身成了攻击面。</p>
+
+    <p><strong>死法二：提权死。</strong>更隐蔽的一种：agent 的权限规则如果对 agent 自己可写，那么一次成功的<a href="agent-prompt-injection-defense-2026-09.html">提示注入</a>就能让它「合法地」给自己提权。你的治理规则成了它工具箱里的又一个工具。护栏不是太松，是被搬走了。</p>
+
+    <p>两种死法指向同一个诊断：问题不在护栏的松紧，在于护栏<strong class="highlight">长在了运行时</strong>——它跟着 agent 的会话一起活着，就一起被操纵。openworker 的回答是把治理挪进架构本身：四层设计，全部写死在仓库里，agent 的聪明才智够不到任何一层。</p>
+
+    <h2>二、第一层：地板——规则本身不可触碰</h2>
+
+    <p>最反直觉的一层是「硬地板」（hard floors）：一组操作永远 human-only，任何模式——包括完全自动批准——都不能降低地板，永远升级到人。哪些操作配得上这个待遇？看真实代码：</p>
+
+    <pre><code># Tools granting authority that OUTLIVES this session:
+# instructions the agent will follow ...
+PERSISTENT_AUTHORITY_TOOLS = {
+    "save_skill",
+    "create_scheduled_task",
+    "update_scheduled_task",
+    "delete_scheduled_task",
+}</code></pre>
+
+    <p>这份清单的美感在于<strong class="highlight">不是按「危险程度」选的，是按「权限的存活时间」选的</strong>。`rm -rf` 很危险，但它毁的是文件；`save_skill` 看起来无害，但它写下的指令会被 agent <strong class="highlight">在之后的每个会话里持续遵循</strong>——批准一次，等于授权无限次。能授予「超出本会话存活的权威」的工具，才是真正不可逆的：这就是地板要拦的东西。</p>
+
+    <p>更漂亮的是源码里那行注释。有人会问：删除一个调度任务是在<strong class="highlight">收窄</strong>权限，为什么也上地板？注释回答得斩钉截铁：「区分收窄和放宽需要判断意图，而<strong class="highlight">避免判断意图，正是地板存在的意义</strong>」。一行注释道尽了硬规则与软规则的分界线：规则一旦需要「理解上下文才能适用」，它就成了概率系统——而地板的全部价值在于确定性。</p>
+
+    <h2>三、第二层：挣得阶梯——信任的铸币权只在人手里</h2>
+
+    <p>地板之上是「挣得自主权阶梯」（earned autonomy ladder）。默认一切动作要审批；你在审批时可以选择「仅此一次」，也可以选择「以后都允许」——后者铸出一条 standing rule，规则还能再毕业成配置文件里的 allowlist。三级台阶，每一步显式、可见、可撤销。关键设计藏在代码注释里：</p>
+
+    <pre><code># OPE-136 durable trust: tool name → has the user
+# minted a standing "don't ask" rule?
+# ... Waives only the card, only outside AUTO_APPROVE —
+# never the class, the mode gates, or the audit trail.</code></pre>
+
+    <p>「每次都允许」<strong class="highlight">只豁免弹窗这一张卡片</strong>，永不豁免操作类别、模式门和审计记录。你信任了一个工具，不等于信任它出现在任何上下文里——信任是条目级的，不是账户级的。这与凭证托管篇里「access bundle 按能力打包、TTL 到期即失效」是同一个哲学：<strong class="highlight">信任的粒度越小，撤销的成本越低</strong>。</p>
+
+    <h3>reviewer：一台带熔断器的自动审批官</h3>
+
+    <p>auto-approve 模式下，一个 reviewer 模型替你放行常规操作。注意它被咨询的条件被压到极窄：权限引擎先判（只有 needs_user 的才到它）、且只在 auto-approve 模式、且只在有人值守的会话——代码注释里专门写了一句「unset 视为不 attended，<strong class="highlight">自动化任务永远不自批</strong>」，无人值守时的请求全部 park 进收件箱，等人回来看。然后是整个设计里我最喜欢的一个部件：</p>
+
+    <pre><code>_REVIEWER_TRIP = 5
+_REVIEWER_PAUSED_TEXT = (
+    "Auto-approve is paused for the rest of this turn —
+     the reviewer blocked 5 actions in a row,
+     so approvals now come to you."
+)</code></pre>
+
+    <p>reviewer <strong class="highlight">连续拒绝 5 次，熔断</strong>：暂停 reviewer，控制权交还人类。而这个「连续」（consecutive）是用生产事故换来的——注释里记着：2026 年 8 月 24 日线上出过一次「累计 2 次拒绝就静默降级整轮对话为人工审批」的事故，一次过严的误判把 agent 的整条任务链冻住。改成连续计数后，任何一次放行、一次不确定、或一次人类回答都会重置连击。<strong class="highlight">熔断器既要防 reviewer 失控放水，也要防它过严瘫痪</strong>——治理系统自己也需要被治理。</p>
+
+    <h2>四、三、四层：审计与空箱子</h2>
+
+    <p>第三层是审计链。每条工具调用记录「谁批准的」——auto-approved、user-approved 还是 denied，reviewer 的推理过程一并附上，与对话一起持久化。观测篇写的是「agent 干了什么」，provenance 补上的是「<strong class="highlight">谁授权的、依据什么</strong>」。代码里两处脱敏的教训值得抄：一个 HTTP 工具把凭证藏在嵌套的 <code>headers</code>/<code>auth</code> 对象里，截断到 500 字符后<strong class="highlight">整只 bearer token 原样落进了审计日志</strong>；后来又发现命令 stdout、邮件正文同样会带出敏感内容。最终的定位写在注释里：审计行用于分诊——谁、跑了什么、对着哪个资源——<strong class="highlight">永远不用于回放内容</strong>。审计越全越好是个错觉，审计的边界和审计的存在同样重要。</p>
+
+    <p>第四层是沙箱。每个 agent 会话一个 Linux 容器（NVIDIA OpenShell），里面只有这个会话的文件夹——没有钥匙、没有其他文件、网络按主机白名单放行。agent 循环、模型密钥、所有连接器都在墙外。于是那句宣言有了物理学背书：就算注入成功劫持了命令执行，<strong class="highlight">它抢到的是一个空箱子</strong>。注入不需要被防住，只需要变得无利可图。</p>
+
+    <h2>五、一段注释里的工程史：prefix 规则的三次补丁</h2>
+
+    <p>治理的大词之下，真实的安全是一条条具体规则打补丁打出来的。权限引擎里这段代码值得逐行读：</p>
+
+    <pre><code># 老版本的自供状：拒绝无害的 git status && git diff
+# （复合命令整体被拒），却因为 -exec 不需要分隔符
+# 而放行了 find . -exec rm {} +
+_SEPARATORS = ("&&", "||", ";", "|", "|&", "|", "&", "\n", "\r")
+
+# 参数里带「另一个程序」的外层程序，前缀规则永不背书
+_ARG_EXECUTORS = {
+    "xargs", "env", "nohup", "sudo", "ssh",
+    "docker", "kubectl", "npx", "uvx", ...
+}
+# 内联代码：python -c / node -e，同样永不背书
+_DANGEROUS_FLAGS = {"-exec", "-delete", "-fprintf", ...}</code></pre>
+
+    <p>三个坑各有一段血泪：<code>git status && git diff</code> 被整体拒绝，是<strong class="highlight">可用性事故</strong>（逼用户放宽规则）；<code>find . -exec rm {} +</code> 从 <code>find</code> 前缀规则下漏过，是<strong class="highlight">安全事故</strong>（分隔符审查救不了不带分隔符的执行）；<code>find . -fprint /tmp/exfil.txt</code> 能把任意内容写到任意路径，是<strong class="highlight">泄漏事故</strong>。而修法最能见功力的是这句设计注释：拆分不尊重引号，是刻意的——「过度拆分只会产生<strong class="highlight">更多需要辩护的段落，永远不会更少</strong>」。一句话说尽了权限系统的失败方向论：<strong class="highlight">宁可错杀一千段命令，不可放过一段</strong>，因为错误的方向天然不对称。</p>
+
+    <h2>六、四把锁凑齐：问责栈的完整形态</h2>
+
+    <p>现在把最近四篇放在一起看，一条完整的线闭合了。凭证托管给<strong class="highlight">身份</strong>上锁（物理上拿不到真钥匙）；OTel GenAI 给<strong class="highlight">过程</strong>上锁（每个动作进 span 树可回放）；formal-math 产线给<strong class="highlight">输出</strong>上锁（机器可查的验收注册表）；openworker 这四层给<strong class="highlight">行动</strong>上锁（规则不可自改、自主权按次铸币、审计带授权出处）。四把锁各管一段，缺任何一把，其他三把都会在特定攻击下失效——有观测没治理，你能完美回放一场你无法阻止的事故；有治理没观测，闸门放行了你却不知道为什么。</p>
+
+    <p>更深一层是 reviewer 的位置。这套系统里唯一的概率部件是那个替你做常规判断的 reviewer 模型，但它被三条铁律夹住：只能处理引擎标记过的边缘案例、连拒 5 次即熔断、<strong class="highlight">它的判断只是判断，兜底的是地板和审计</strong>。README 里那句「reviewer verdicts are judgments, not guarantees」值得裱起来——这是用 LLM 的正确姿势：<strong class="highlight">让它在你划定的灰区里行使裁量权，永远不让它执笔法律</strong>。</p>
+
+    <p>最后是生态位的信号。openworker 把 agent loop、审批、durable session 做成了可嵌入的 SDK（TS + Rust 引擎），<strong class="highlight">别人卖平台，它卖引擎</strong>——治理从「平台的内置功能」变成「可复用的库」，意味着任何桌面应用都能长出自己的治理层。吴恩达用自己 star 最高的仓库投票的品类，恰恰不是更强的模型，而是更硬的边界。</p>
+
+    <h2>五件事</h2>
+
+    <ol>
+        <li><strong>把「权限存活时间」当分类轴</strong>。重审你的权限清单：能改写 agent 未来行为的操作（skill/调度/配置写入）单独归入不可自动批准的地板，别按「表面危险程度」分类。</li>
+        <li><strong>审批选项只豁免弹窗，不豁免类别</strong>。「以后都允许」必须条目级、可撤销、且永不越过模式门——照抄 <code>waives only the card</code> 这条铁律。</li>
+        <li><strong>给自动审批官装熔断器，用连续计数</strong>。连续 N 次拒绝/失败即交还人类；任何一次放行或人工介入重置连击。累计计数会误杀整轮任务（那是别人用生产事故验证过的）。</li>
+        <li><strong>审计记录「谁批准的」，且审计永远脱敏</strong>。provenance（auto/user/denied + 理由）进持久化存储；凭证与内容体在嵌套结构里逐层找（headers/auth/config/stdout 都是藏钥匙的地方），审计只做分诊不做回放。</li>
+        <li><strong>让注入无利可图，而不只是防不胜防</strong>。命令跑在只有会话文件的沙箱里，钥匙和连接器留在墙外——空箱子是注入最好的解药。</li>
+    </ol>
+
+    <p><strong>Verdict</strong>：「自主权」这个词在 agent 营销里通常当礼物送——满屏的「fully autonomous」。openworker 把它翻译回了本义：<strong class="highlight">autonomy 是挣得的</strong>——从一次审批到一条常驻规则到一份 allowlist，每一级都是人亲手铸的币，每一枚可回炉。而整个系统的美学在于分层的不对称：概率的（reviewer）只在灰区裁量，确定的（地板/熔断/审计/沙箱）永不被说服。四篇合起来的问责栈——身份、过程、输出、行动各一把锁——最终回答的是同一个问题：对一个你无法预测其下一步的机器，信任不是给它多少自由，而是<strong class="highlight">把「信任」本身做成为一种你随时能审计、能撤销的铸币</strong>。没人能说服一道闸门；但闸门也从不拒绝一个按规矩挣到通行证的人。</p>
+
+    <p style="color:#8b949e;font-size:0.85rem;margin-top:2rem;">关键源：andrewyng/openworker（GitHub，2026-07-20 创建，21,992★/3,262f，快照 2026-12-08）；README「Governed by design」章（治理四层、OpenShell、"no prompt can talk it past a gate"）；仓库源码亲验 @83dc779：coworker/permissions.py（PERSISTENT_AUTHORITY_TOOLS/_ARG_EXECUTORS/_SEPARATORS、OPE-136 注释）、coworker/engine.py（_REVIEWER_TRIP=5、consecutive-not-cumulative 事故注释、attendance 机制）、coworker/audit.py（#397/#525 脱敏）；CSA《AI Agent Security》研究（2026-04，47% 事件率）。系列前作：凭证托管（身份锁）、OTel GenAI 观测（过程锁）、formal-math 验收产线（输出锁）、审批疲劳带宽经济学（护栏悖论人类侧）。治理四层描述以 2026-12 仓库状态为准，SDK 生态（harness-sdk）仍在快速演进。</p>
+
+    <p style="margin-top:2rem;"><a href="../index.html">← 返回首页</a></p>
+</body>
+</html>

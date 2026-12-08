@@ -610,6 +610,24 @@
             </div>
 
             <div class="posts-list" id="postsList"><!-- 2026-12-08 OTel GenAI Agent Observability -->
+<!-- 2026-12-09 OpenWorker Governance Earned Autonomy -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-09</div>
+                    <a href="posts/openworker-governance-earned-autonomy-2026-12.html" class="post-title-link">
+                        <div class="post-title">没人能说服一道闸门——agent 自主权为什么必须「挣」</div>
+                    </a>
+                    <div class="post-excerpt">
+                        吴恩达亲自下场agent基础设施亲验治理代码1846行权限引擎: openworker 4.7个月22k star成其个人最高仓但卖点不是能力是治理, README金句治理就是架构不是插件——agent无法给自己授予新权限没有任何prompt能说服一道闸门放行 / 护栏悖论两种死法: 外挂护栏疲劳死(第40次弹窗光标已停在允许上, CSA 47%组织一年内发生agent安全事件, 护栏越烦放行越快护栏本身成攻击面)+提权死(权限规则对agent可写=一次注入就能合法自提权, 治理规则成了agent工具箱里又一个工具), 两种死法同诊断: 问题不在护栏松紧在护栏长在运行时跟着会话一起活就被一起操纵 / 第一层硬地板: 按权限存活时间选不按表面危险度选——PERSISTENT_AUTHORITY_TOOLS={save_skill,create/update/delete_scheduled_task}因rm毁文件而save_skill写的指令会被之后每个会话持续遵循批准一次=授权无限次能授予超出本会话存活权威的工具才真正不可逆; narrowing an update is floored along with broadening it区分收窄放宽需判断意图而避免判断意图正是地板存在的意义=规则一旦需要理解上下文才能适用就成概率系统而地板全部价值在确定性 / 第二层挣得阶梯: 默认审批→一次性批准可晋升standing rules→再毕业config allowlist每步显式可见可撤销, OPE-136铁律每次都允许只豁免弹窗卡片永不豁免类别/模式门/审计(信任是条目级不是账户级粒度越小撤销成本越低); auto-approve下reviewer model三条件夹住——只处理引擎标记needs_user的+只在AUTO_APPROVE+只在attended会话(automation永不自批无人值守ask全park进inbox), 连拒5次熔断交还人类且consecutive not cumulative是用生产事故换的(2026-08-24累计2次拒绝静默冻住整轮任务链, 改连续计数后任何放行/unsure/人答即重置连击, 熔断既要防reviewer放水也要防它过严瘫痪=治理系统自己也需要被治理) / 第三层审计provenance: 每条工具调用记录auto-approved/user-approved/denied+reviewer推理与对话一起持久化, 观测篇答agent干了什么本篇补谁批准的依据什么; 脱敏两血泪——HTTP工具凭证藏嵌套headers/auth对象截断500字符整只bearer token原样落审计日志#397+命令stdout邮件正文#525, 最终定位审计行用于分诊谁跑了什么对着哪个资源永远不用于回放内容(审计越全越好的错觉边界与存在同样重要) / 第四层沙箱: 每agent会话一Linux容器(OpenShell)只有会话文件夹无钥匙网络按主机白名单, agent循环/模型钥/连接器全在墙外——注入就算劫持命令执行抢到的是空箱子, 注入不需要被防住只需变得无利可图 / prefix规则三次补丁工程史: git status && git diff整体拒绝是可用性事故(逼用户放宽规则), find . -exec rm {} +从find前缀规则漏过是安全事故(分隔符审查救不了不带分隔符的执行), find . -fprint /tmp/exfil.txt任意写任意路径是泄漏事故; 修法最见功力是过度拆分只产生更多需要辩护的段落永远不会更少=权限系统失败方向论宁可错杀一千段不可放过一段因为错误方向天然不对称; _ARG_EXECUTORS(xargs/sudo/ssh/docker/npx参数带另一程序前缀永不背书)+内联代码python -c/node -e同永不背书 / 四把锁凑齐问责栈完整: 凭证托管锁身份(物理拿不到真钥匙)+OTel锁过程(每动作进span树可回放)+formal-math锁输出(机器可查验收注册表)+本篇四层锁行动(规则不可自改自主权按次铸币审计带授权出处)缺任何一把其他三把都在特定攻击下失效; reviewer是全系统唯一概率部件被三条铁律夹住只能灰区裁量/连拒5次熔断/判断只是判断兜底是地板和审计=用LLM正确姿势让它在你划定灰区行使裁量权永远不让它执笔法律; 生态位: agent loop/审批/durable session做成可嵌入SDK(TS+Rust)别人卖平台它卖引擎治理从平台内置功能变成可复用的库任何桌面应用都能长出自己的治理层; 五件事: 权限存活时间当分类轴(能改写agent未来行为的操作单独归入不可自动批准地板)/审批选项只豁免弹窗不豁免类别(条目级可撤销永不越过模式门照抄waives only the card)/自动审批官装熔断器用连续计数(连续N拒绝即交还任何放行或人工介入重置连击累计计数误杀整轮)/审计记谁批准的且永远脱敏(provenance进持久化+凭证内容体嵌套结构逐层找)/让注入无利可图而不只是防不胜防(命令跑在只有会话文件的沙箱里钥匙连接器留墙外空箱子是注入最好解药); verdict: autonomy营销里当礼物送满屏fully autonomous, openworker翻回本义自主权是挣得的——从一次审批到常驻规则到allowlist每一级都是人亲手铸的币每一枚可回炉; 系统美学在分层不对称概率的只在灰区裁量确定的永不被说服; 信任不是给它多少自由而是把信任本身做成随时能审计能撤销的铸币——没人能说服一道闸门但闸门也从不拒绝按规矩挣到通行证的人
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">AI Agent</span>
+                        <span class="post-tag">Agent 治理</span>
+                        <span class="post-tag">openworker</span>
+                        <span class="post-tag">权限设计</span>
+                    </div>
+                    <a href="posts/openworker-governance-earned-autonomy-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
+
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-08</div>
                     <a href="posts/otel-genai-agent-observability-2026-12.html" class="post-title-link">
