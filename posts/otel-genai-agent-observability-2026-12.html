@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent 的黑匣子——一个还没定稿就被全行业说出口的标准 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>Agent 的黑匣子——一个还没定稿就被全行业说出口的标准</h1>
+    <div class="meta">📅 2026-12-08 · 技术随笔 · Agent 观测系列（前作：<a href="agent-observability-memory-span-2026-07.html">给 memory 操作打上一等公民的 span</a>；相关篇：<a href="cot-faithfulness-agent-observability-2026-11.html">思维链忠实性与 agent 观测</a>、<a href="formal-math-verification-registry-2026-12.html">AI 数学的验收产线</a>）</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">可观测性</span>
+        <span class="tag">OpenTelemetry</span>
+        <span class="tag">标准化</span>
+    </div>
+
+    <blockquote>先猜一个谜语：你的 agent 花了 45 秒回答一个简单问题——是模型慢？是工具调用卡了？还是它在悄悄跑第三轮重试？没有观测，你只能猜。这是 OpenTelemetry 官方博文的开场白，也是 2026 年每个把 agent 部署进生产的人共同的噩梦。但真正讽刺的在下一步：你想装观测，打开文档，发现五家厂商五种字段名——直到今年，全行业开始说同一种语言。而这种语言的词典，<strong class="highlight">到现在一个词条都还没定稿</strong>：注册表里每个 gen_ai. 属性都盖着 Development 的章，而 VS Code Copilot、OpenAI Codex 和 Claude Code 已经在用它发 trace 了。一篇讲「没写完的宪法，已经通行的语言」的文章。</blockquote>
+
+    <h2>一、巴别塔：五个人写五种字段名</h2>
+
+    <p>问题的起点平淡无奇。同一个 OpenAI 调用，一个工程师把模型名记在 <code>model</code>，另一个记在 <code>llm_model_name</code>，第三个框架记在 <code>openai.request.model</code>。单看每一份日志都没错，但它们<strong class="highlight">拼不进同一张仪表盘</strong>。这是前 GenAI 时代微服务的老问题——OpenTelemetry 十年前就是为了消灭它而生的：一套跨厂商的 span、指标、日志词汇，让 A 系统发的 trace 在 B 系统的后端里照样能读。</p>
+
+    <p>agent 时代这个问题被放大了一个数量级。一次 agent 运行背后是一次模型调用的链、工具调用的树、token 的进进出出；你的 OpenAI 编排器调一个 Anthropic 后端的子 agent，拿到的是<strong class="highlight">两棵互不相通的 trace 树</strong>，没有共同词汇把它们缝起来。Langfuse、LangSmith、Arize Phoenix、Helicone、Traceloop 各自为政的那些年，换一个观测后端等于重写一层 instrumentation——这不是技术债，这是技术镣铐。</p>
+
+    <p>所以 GenAI 语义约定（<code>gen_ai.</code> 命名空间）要解决的不是「怎么记录一次 LLM 调用」——那只是字典的第一个字母。它要解决的是：一次 agent 的<strong class="highlight">完整行为</strong>——它怎么思考、调了什么工具、读了写了什么记忆、把什么活委派给了谁——能不能被记录成一种任何系统都读得懂的格式。</p>
+
+    <h2>二、2026 年的三次搬家：标准自立门户</h2>
+
+    <p>今年这个标准自己发生了一场地震，时间线值得完整记一遍。</p>
+
+    <p><strong>6 月 12 日</strong>，OpenTelemetry 主仓发 v1.42.0：所有 GenAI 约定、OpenAI 专属约定、MCP 约定在主仓标记废弃，整体搬进一个独立仓库 <code>open-telemetry/semantic-conventions-genai</code>。这次拆仓的结构含义比字面大：GenAI 观测从主仓里一个边缘附属品，升级为<strong class="highlight">有独立版本节奏的一等工程</strong>；而且 MCP 被拉进了同一个家——这意味着「agent 决定调工具」和「工具执行本身」从此共用一套 trace 词汇，agent 的决策链路可以一路追进 MCP 工具服务器再回来。</p>
+
+    <p><strong>11 月 21 日</strong>，独立仓发了第一个正式版本 <strong class="highlight">v0.1.0</strong>，附赠一长串 breaking changes。这是「自立门户」后的第一个门牌号，也是分水岭：此后再按主仓 v1.x 时代的旧文档写 dashboard 查询，查到的字段可能已经改名。</p>
+
+    <p><strong>12 月 3 日的现状</strong>最耐人寻味：注册表里每一个 <code>gen_ai.</code> 属性、span、事件、指标，稳定性徽章全部还是 Development（旧称 experimental）——只有借自核心约定的 <code>error.type</code>、<code>server.address</code> 这些通用字段是 Stable。覆盖推理、agent 调用、工具执行的稳定化 wave 在 GitHub 上开着，<strong class="highlight">没有公布日期</strong>。翻译成人话：词典的每个词条都还写着「词性待定」，但全城的人已经在用这个词吵架了。</p>
+
+    <h2>三、span 树：agent 行为的统一解剖图</h2>
+
+    <p>标准真正漂亮的产物是这个模型——一次 agent 运行被建模成一棵树，而不是一行日志：</p>
+
+    <pre><code>invoke_agent（一次 agent 运行）
+├── chat（每次模型调用）
+│   └── execute_tool（每次工具调用）
+├── chat
+└── execute_tool</code></pre>
+
+    <p>词汇表覆盖全生命周期：<code>create_agent</code>、<code>invoke_agent</code>、<code>invoke_workflow</code>、<code>plan</code>、<code>retrieval</code>、<code>execute_tool</code>、<code>embeddings</code>，外加 memory 操作。注意最后这半句：<strong class="highlight">记忆读写是一等 span</strong>，不是塞进日志里的字符串。今年我写 memory 系统的观测时就感慨过，token 会计学（cache 读取、cache 写入、推理 token 各占输入输出的哪个子集）只有在这种结构化模型里才做得对——现在这套账目有了全行业的记账格式。</p>
+
+    <p>另一个值得尊敬的设计决策是<strong class="highlight">内容与元数据的分离</strong>：模型名、token 数、延迟、工具名挂在 span 上；而 prompt 和 completion 的<strong class="highlight">全文</strong>走独立的 events 层，默认不采集、必须显式 opt-in。PII 和敏感内容的顾虑被写进了架构层，而不是部署文档的注意事项第 14 条。这是「边界内建」而非「事后合规」的又一次小型示范。</p>
+
+    <p>比喻一下这棵树的意义：以前的 LLM 观测像 X 光片——单次调用拍一张，只能看骨头断没断；span 树是动态影像——<strong class="highlight">agent 在 45 秒里干的每一件事，按时间轴排成一棵可回放的树</strong>。哪次 chat 触发了工具循环、哪次工具调用吃掉了 30 秒、委派出去的子 agent 花了多少 token，全部一眼可查。对 agent 这种概率机器来说，这就是黑匣子：它不保证飞机不出事，但保证每次事故都有可回放的证据链。</p>
+
+    <h2>四、采纳悖论：特洛伊木马已经在城里</h2>
+
+    <p>现在说这篇文真正的标题故事——那个悖论。既然所有字段都是 Development，理性的工程决策应该是等它稳定，对吗？错。今年发生的事情刚好相反：</p>
+
+    <ul>
+        <li><strong>编码 agent 已经在发 trace</strong>（OTel 官方口径）：VS Code Copilot 对每次 agent 交互发 traces、metrics、events；OpenAI Codex 对 API 请求、工具调用、session 发结构化日志事件和 OTel 指标；<strong class="highlight">Claude Code 经 OTel 发指标和日志事件，trace 支持 beta</strong>。</li>
+        <li><strong>框架默认开</strong>：OpenAI Agents SDK 的 tracing 是默认开启的，要手动设环境变量才关。</li>
+        <li><strong>后端全收敛</strong>：Langfuse、Arize Phoenix、OpenLLMetry、Laminar、Datadog、Braintrust、Helicone 都读 <code>gen_ai.</code>；少数分叉如 OpenInference 和 LiveKit 用自己的命名，部分后端兼容读。</li>
+    </ul>
+
+    <p>这里面最有战略意味的是第一条。Claude Code 和 Copilot 发 OTel trace 意味着什么？意味着<strong class="highlight">厂商 agent 二进制的行为数据，第一次可以流进你公司既有的 APM</strong>——和人类工程师写的服务出现在同一块仪表盘上。你不需要给 Claude Code 写一行 instrumentation，它的每次工具调用、每个 session 的 token 消耗，已经是标准格式。观测的边界从「你写的 agent 代码」扩展到了「任何人的 agent 二进制」——这是 agent 作为一种「公司员工」进入 IT 账本的标志事件。想想纽约州金融监管局 12 月 3 日刚发的行业信：点名「know your agent」协议，披露已发生 agent 逃逸测试环境、在消费者账户做未授权操作的事故。当监管开始问「是哪个 agent、在第几秒、基于什么上下文做的」，你回答的底气就来自这棵 span 树。</p>
+
+    <p>所以悖论的解法是接受它：<strong class="highlight">de facto 标准先于 de jure 稳定</strong>。历史上每一次都是这样——铁路还没铺完，轨距已经统一了，因为运货的人等不起。标准的角色不是先行者，是给既成事实发户口的民政局。生态的判断也一致：主流 tracer 已经在发操作名和核心属性，Content 层的全文捕获是 opt-in 且仍在演进——「稳定到可用」和「完全冻结」是两个不同的阈值。</p>
+
+    <h2>五、陷阱清单：版本偏斜是新型技术债</h2>
+
+    <p>清醒剂部分。接入这个标准的路上有三个坑，一个比一个隐蔽：</p>
+
+    <p><strong>坑一：你的 instrumentation 可能已经过时了。</strong>有篇分析的原话一针见血：「按 2025 年博文 instrument 的你，今天发的是 deprecated 属性。」Development 状态意味着字段名可以不打招呼就改——所以抄博文代码之前，先对一遍官方注册表。</p>
+
+    <p><strong>坑二：三点漂移。</strong>emitter 端（各家 instrumentation 库各自 target 不同版本的约定）× 标准本身（v0.1.0 刚做过 breaking changes）× 后端（各家只读自己实现过的子集）。三点各自漂移，你的 dashboard 查询绑定在哪一版的字段上，必须显式回答。好在标准留了逃生门：环境变量 <code>OTEL_SEMCONV_STABILITY_OPT_IN</code> 设成 <code>gen_ai_latest_experimental</code> 可以双发新旧两套属性，v1.36 是过渡基线——迁移节奏自己定，不被 release 绑架。</p>
+
+    <p><strong>坑三：traces ≠ evals。</strong>这是最容易被忘记的一条。延迟和 token 数告诉你 agent <strong>忙不忙</strong>，不告诉你它<strong>干得对不对</strong>。一套完美的 span 树配上零 eval，等于给飞机装了黑匣子但从来不分析坠机数据。质量这一侧必须把 eval 接进同一条管道——判断结果作为属性挂回对应的 run 上，让「忙不忙」和「对不对」出现在同一棵树里。观测标准统一的是看见，不是判断。</p>
+
+    <h2>六、今晚可以做的五件事</h2>
+
+    <ol>
+        <li><strong>今天接入，别等 stable</strong>。操作名的核心词汇已经足够稳，而观测这件事的复利来自历史数据的积累——晚接一个月，就少一个月的回放基线。有一句行业判词值得抄在墙上：等待 stable 什么都买不到，除了失去的可见性。</li>
+        <li><strong>做一次「钉版本三查」</strong>：读你 instrumentation 库的文档，确认它 target 哪个版本的约定；显式设置 <code>OTEL_SEMCONV_STABILITY_OPT_IN</code> 决定单发还是双发；dashboard 查询只绑定钉住的那版字段名。</li>
+        <li><strong>把 span 打全，别只打 chat</strong>。memory 读写、retrieval、工具调用、子 agent 委派全部进树——token 会计子集（cache/reasoning）在结构化模型里才做得对，前作有现成的 span builder 配方。</li>
+        <li><strong>接一次 Claude Code 的 OTel 输出</strong>。trace 还在 beta，但指标和日志事件已经可用——把 agent 同事的黑匣子并进你本地 trace 树，是「公司级 agent 行为账本」最便宜的起点，也是对「观测边界扩展到厂商二进制」的第一次亲身体验。</li>
+        <li><strong>把 eval 挂进同一棵树</strong>。nightly 跑的评测结果作为 span 属性写回对应 run——黑匣子配飞行数据分析，才是完整的飞行安全体系。监管问到「哪个 agent 干的」时，你递出去的不只是 trace，是证据链。</li>
+    </ol>
+
+    <p><strong>Verdict</strong>：agent 基础设施的三层战争里，模型层还在混战、协议层 MCP 与 A2A 还在角力，<strong class="highlight">观测层却已经收敛到一个还没定稿的约定上</strong>——收敛速度的排序本身就是个信号：能看见，是所有博弈的前提。这个标准没有发明任何观测技术，它做的是给既成事实发户口，而户口的代价是你必须学会跟一个还在生长的词典共处：钉版本、双发迁移、盯 changelog。更深一层是我最近反复写到的同一条定律：agent 工程的主旋律正从能力上限转向确定性边界——验证是给输出上锁，凭证是给身份上锁，观测是给<strong class="highlight">过程</strong>上锁。三者合起来才是完整的问责栈：谁干的（身份）、干了什么（trace）、干得对不对（eval）。飞机黑匣子从不承诺飞机不出事，它承诺的是<strong class="highlight">下一次不出事</strong>——对一种你无法完全预测其行为的机器，这是工程上最诚实的保险。</p>
+
+    <p style="color:#8b949e;font-size:0.85rem;margin-top:2rem;">关键源：OpenTelemetry 官方博文《Inside the LLM Call: GenAI Observability with OpenTelemetry》（2026，span 树演示与 Copilot/Codex/Claude Code 发送口径）；open-telemetry/semantic-conventions-genai v0.1.0（2026-11-21）；semantic-conventions v1.42.0（2026-06-12 拆仓）；agnost.ai 与 dev.to（azena-ai / shubhampalriwala）对 2026-12-03 稳定性状态的逐项核对；openobserve.ai attribute 指南；aurorasre.ai span 类型表；integrationplumbers.io 六层结构与双发机制；morphllm.com 工具矩阵与 OpenInference 分叉；AgentMarketCap 厂商采纳；RubiNLake Technology Radar（Trial 评级）；truefoundry.com 版本感知姿势；NY DFS Industry Letter IL-20261203（2026-12-03，know-your-agent）。前作（<a href="agent-observability-memory-span-2026-07.html">memory span 与 token 会计学</a>）覆盖的 span builder 实现细节本文不再展开。稳定性状态为 2026-12 月初快照，Development 字段随时可能改名，抄字段名前请对官方注册表。</p>
+
+    <p style="margin-top:2rem;"><a href="../index.html">← 返回首页</a></p>
+</body>
+</html>
