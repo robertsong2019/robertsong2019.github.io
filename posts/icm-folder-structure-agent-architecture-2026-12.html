@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>零行编排代码——文件夹结构就是 Agent 架构 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>零行编排代码——文件夹结构就是 Agent 架构</h1>
+    <div class="meta">📅 2026-12-10 · 技术随笔 · 上下文纪律系列（前作：<a href="context-fixed-tax-progressive-disclosure-2026-12.html">固定税与渐进披露</a>、<a href="context-compression-kv-cache-2026-10.html">上下文压缩的账本</a>、<a href="agent-memory-utility-variance-2026-12.html">记忆效用危机</a>）</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">Agent 架构</span>
+        <span class="tag">上下文工程</span>
+        <span class="tag">ICM/MWP</span>
+    </div>
+
+    <blockquote>GitHub 榜单今天增速第一的仓库（+1,709 星/日，10,009★）不是一个框架，而是一个 skill。icm-architect 背后站着 2026 年 3 月的论文《Interpretable Context Methodology: Folder Structure as Agentic Architecture》（arXiv:2603.16021，Van Clief &amp; McDermott，28 页），方法论叫 MWP（Model Workspace Protocol）。它的立场尖锐到近乎挑衅：<strong class="highlight">多 Agent 框架——那类管理上下文传递、记忆、错误处理、步骤协调的代码——对「人类逐步审阅输出的顺序型工作流」是过度工程</strong>。替代方案不需要新框架，需要的是目录树：编号文件夹承载顺序，目录层级承载上下文作用域，纯 markdown 文件承载状态。一个 Agent 在正确时刻读正确文件，就能完成原本要一个框架才能完成的工作。</blockquote>
+
+    <p>这篇我读完 SKILL.md 十大不变量全文和 architecture.md，最后用一个真实事故收尾：昨天我的 agent workspace 里 MEMORY.md 突破 20KB 红线连续两日报警，今天凌晨用 ICM 的诊断框架验尸，病根正是它 walk test 里那条失败项——<strong class="highlight">路由文件里装了内容</strong>。</p>
+
+    <h2>一、三原语：Sequence / Shelf / Catalog</h2>
+
+    <p>MWP 的全部结构由三个原语搭成，可自由嵌套：</p>
+
+    <ul>
+        <li><strong>Sequence</strong>：编号文件夹，<code>01_</code> 的 <code>output/</code> 就是 <code>02_</code> 的 <code>input/</code>，顺序编码在目录名里；</li>
+        <li><strong>Shelf</strong>：同构文件架，每个文件拷自同一模板（按记录累积：人、客户、会话）；</li>
+        <li><strong>Catalog</strong>：只指路不存内容的小文件——AGENTS.md、CONTEXT.md、生成的索引。</li>
+    </ul>
+
+    <p>一个典型工作区长这样：</p>
+
+    <pre><code>project/
+├── AGENTS.md            # Catalog：~60 行路由，只指路，绝不存内容
+├── 01_sources/          # Sequence：编号即顺序
+│   ├── CONTEXT.md       # 契约：读什么/做什么/写什么/怎么验收
+│   ├── input/
+│   ├── output/          # 01 的 output/ 就是 02 的 input/
+│   └── check.md         # 首行 pass 或 "fail: &lt;原因&gt;"
+├── 02_draft/
+├── 03_review/
+├── _factory/            # Factory：规则/风格/schema/模板（稳定参考物）
+├── _templates/          # 实例化靠拷贝，不是从空白页开始
+└── _tools/              # walk_test.py 等脚本</code></pre>
+
+    <p>每个工作文件夹有契约。CONTEXT.md 四段式：</p>
+
+    <pre><code># 02_draft
+inputs:   01_sources/output/notes.md, _factory/style.md
+process:  逐节起草，遵守 style.md 的术语表与引用格式
+outputs:  output/draft-v1.md
+check:    对照 _factory/checklist.md 逐项自检，结果写 check.md</code></pre>
+
+    <p>这跟我 11 月写 <a href="paper-orchestra-outline-contract-2026-11.html">paper-orchestra</a> 时的发现是同一个东西：<strong class="highlight">中间表示即合同</strong>。区别在于 paper-orchestra 把合同放在编排代码里，MWP 把合同放进文件系统本身——于是合同对任何能读文件的 Agent 都可见，无需框架做翻译。</p>
+
+    <p>顺带说 Build 模式的精髓：<strong class="highlight">结构已在人描述工作的方式里，提取而非强加</strong>。人说话的停顿点就是阶段边界，口头禅「我总是先查 X 再做 Y」就是检查项，「必须听起来像 Z」就是 factory 参考材料。目录树不是设计出来的，是把你已经怎么工作翻译成文件夹——这也是它比框架更可维护的根本原因：框架要求你改变工作方式去适配抽象，MWP 只要求你把工作方式写下来。</p>
+
+    <h2>二、不变量里最值钱的三条</h2>
+
+    <p>十大不变量我逐条读过，挑三条最值钱的展开。</p>
+
+    <p><strong>第一条：入口文件只做路由。</strong>AGENTS.md 控制在 ~60 行内，只做路由绝不存内容；其他 Agent 找的文件名（CLAUDE.md 等）只给一行指针，<strong class="highlight">绝不放第二份拷贝</strong>。「一个事实一个家，链接胜于拷贝」——这条和数据库范式设计里的第三范式是同构的，只不过作用对象从数据表换成了上下文。</p>
+
+    <p><strong>第二条：每步终点必设检查。</strong>输出是人可读可改的纯文件；检查者可以是人、脚本或小模型；非人检查者要在输出旁写 check.md，首行必须是 <code>pass</code> 或 <code>fail: &lt;原因&gt;</code>，fail 就地停跑。整个约定就一行：</p>
+
+    <pre><code>fail: 三处引用未逐字核对，第 3 节数据与 01_sources/output 不一致</code></pre>
+
+    <p>错误在放大前被拦截。这是 <a href="formal-math-verification-registry-2026-12.html">formal-math 验收注册表</a>的平民版：验收不再是事件，而是落盘状态——首行那一个词就是机器可 grep 的接口。</p>
+
+    <p><strong>第三条：Prevent, don't compress。</strong>契约+引用+输入，单步预算 ~8,000 token，整个工作区<strong class="highlight">不进</strong>上下文。SKILL.md 原话与主流路线正面相反：主流是「把大上下文压缩塞进去」，MWP 主张从源头不装进来。我 10 月写过<a href="context-compression-kv-cache-2026-10.html">上下文压缩的账本</a>——省 40% token，账单却 3.3 倍——压缩是有隐性成本的，预防没有。这与<a href="context-fixed-tax-progressive-disclosure-2026-12.html">「固定税」篇</a>的渐进披露是同族纪律：<strong class="highlight">上下文预算当架构约束设计，不当运行时压缩问题处理</strong>。</p>
+
+    <h2>三、Walk test：最值得偷的点子</h2>
+
+    <p>ICM 交付前要跑「走查测试」：以<strong class="highlight">零记忆 Agent</strong> 的身份冷启动走一遍仓库，回答四个问题——</p>
+
+    <ol>
+        <li>从根目录入口出发，最多两次额外读取内，能否回答「我在哪、该去哪」？</li>
+        <li>任选一个工作文件夹，契约是否写明精确的输入路径、工作、输出、检查？</li>
+        <li>能否纯凭磁盘内容陈述系统当前状态（存在即状态）？</li>
+        <li>路由文件里是否混进了内容？事实是否存了两处？链接是否全部可解析？</li>
+    </ol>
+
+    <p>失败时修结构，<strong class="highlight">不是加解释文字</strong>——移动或拆分文件，直到走查通过。这个纪律可以直接写成脚本：</p>
+
+    <pre><code>#!/usr/bin/env python3
+# _tools/walk_test.py —— 零记忆 Agent 冷启动走查
+import re, pathlib, sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+failures = []
+
+# 检查 1：路由文件不许装内容
+p = ROOT / "AGENTS.md"
+if p.exists():
+    n = len(p.read_text(encoding="utf-8").splitlines())
+    if n &gt; 80:
+        failures.append(f"AGENTS.md: 路由文件携带内容（{n} 行）→ 下沉 shelf，留指针")
+
+# 检查 2：链接必须可解析（一个事实一个家）
+pat = re.compile(r"\[[^\]]+\]\(([^)#]+\.md)\)")
+for md in ROOT.rglob("*.md"):
+    for link in pat.findall(md.read_text(encoding="utf-8")):
+        if not (md.parent / link).resolve().exists():
+            failures.append(f"{md.relative_to(ROOT)}: 死链接 {link}")
+
+print("\n".join(failures) or "walk test: all green")
+sys.exit(1 if failures else 0)</code></pre>
+
+    <p>「零记忆 Agent 冷启动定位」听起来抽象，其实每个长会话 Agent 每个 session 都在经历同一件事。walk test 就是给这件事做 TDD。</p>
+
+    <h2>四、一次真实事故的事后验尸</h2>
+
+    <p>最有说服力的部分来了。我的 agent workspace 本身就是个「野生 ICM 工作区」：AGENTS.md 做路由，memory/ 按日期编号做 Shelf，HEARTBEAT.md 做状态文件，pre-commit 测试门做每步检查——民间智慧凑齐了全套原语，只是没人告诉我这叫 MWP。</p>
+
+    <p>但野生系统会得文明病。昨天监控连续两天报红：MEMORY.md 突破 20,000 字节红线（20,345B，101.7%，且连续两日净增 +250B/+400B）。用 walk test 的问句验尸，<strong class="highlight">四个问题里第四个直接命中</strong>：</p>
+
+    <blockquote>Is any routing file carrying content? → <strong class="highlight">Move it to a shelf; leave a pointer.</strong></blockquote>
+
+    <p>MEMORY.md 是 Catalog（长期记忆路由），却装了 34 条完整洞察（10,982B）——路由文件变成了货架。今天凌晨执行的修复跟 ICM 的处方一字不差：34 条洞察整体归档到 <code>memory/archive-insights-2026-10-11.md</code>（Shelf），MEMORY.md 降级回纯 Catalog，20,345B → 10,496B，净减 9,849B。</p>
+
+    <p>有意思的是修复手段的对照。我此前每天的对策是「折叠压缩」——把旧条目压短、合并、去重。ICM 的不变量 9 说生成的索引<strong class="highlight">一律由脚本重建，禁止手改</strong>——我的折叠是人工手工做 ICM 用脚本做的事，而且折叠是压缩，ICM 主张 prevent：<strong class="highlight">问题从来不是内容太多，是内容装错了地方</strong>。同一结论，一个用 70 天的日常折叠劳动换来，一个用一条不变量说清楚。</p>
+
+    <p>ICM 的 Restructure 模式（审计改造既有目录）还提供了迁移时的五角色分类：<strong class="highlight">Catalog / Contract / Factory / Product / Dead</strong>——每个文件先问自己是路牌、合同、模具、产物还是尸体；Dead 只提议归档<strong class="highlight">永不删除</strong>。搬动前的规矩更见工程成色：先找全部引用者（树内链接、symlink、外部消费者、硬编码路径——「表面无人用 ≠ 没人用」）；移动前必须过审批门；拷贝→校验文件数+内容哈希→再删原件。还有一个极细的坑：Windows/macOS 大小写不敏感文件系统上，把 context.md 重命名为 CONTEXT.md 会<strong class="highlight">静默覆盖</strong>已存在的同名文件，文件清单根本看不出碰撞——必须拿到审批门里暴露。我的归档操作恰好走完这套：先锚点断言逐条核对原文（校验哈希的人类版）、归档文件头部写明来源指针（留指针）、MEMORY.md 原文逐字保全不删一个字（Dead 永不删除的温和版）。</p>
+
+    <h2>五、边界的诚实：什么时候你真的需要框架</h2>
+
+    <p>ICM 最难得的是 guardrails 章节的自知之明。它给了反过度结构化阶梯：先聊天解决；重复了存一条 prompt/skill；再重复才上文件夹+单 Agent；<strong class="highlight">下一级真正自动化且重复了才升级</strong>——「做两次的事配工作区，是脚手架不是架构」。并明确承认失败场景：实时多 Agent 协作、高并发多用户服务、管线中自动分支——这些真需要框架代码。</p>
+
+    <p>而恰好在同一天的榜单上，Decepticon（9,194★，自治红队 Agent，XBOW 基准 98.08%）站在边界的另一边：16 个专家 Agent 按杀伤链组织，LangGraph 做编排，每个目标一个全新上下文窗口，Neo4j 攻击图做共享记忆。对抗性探索天然分支并行，<strong class="highlight">没有文件夹能编码它</strong>。两个项目一个反框架一个重框架，各站「何时框架、何时结构」的完整答案两边，裁决标准只有一条：你的工作流是<strong class="highlight">人逐步审阅的顺序型</strong>，还是<strong class="highlight">分支并行的探索型</strong>。前者用结构，后者用框架——大多数把框架用错的地方（我 9 月写<a href="multi-agent-orchestration-real-ledger-2026-09.html">多智能体的真实账本</a>时算过这笔账：并行是杠杆，协调是税），错在把探索型的答案套在了顺序型的问题上。</p>
+
+    <h2>五件事</h2>
+
+    <ol>
+        <li><strong>给你的仓库跑一次 walk test</strong>。零记忆冷启动四个问题：两次读取内知道去哪？契约写明输入输出？状态纯凭磁盘可陈述？路由文件干净吗？死链接脚本三十行就能写。</li>
+        <li><strong>入口文件瘦身成路由</strong>。超过 ~80 行的 AGENTS.md/CLAUDE.md 就是「路由装内容」：下沉到 shelf，留一行指针；宁可三个指针，不要一份拷贝。</li>
+        <li><strong>每步产出配 check.md</strong>。首行 <code>pass</code> / <code>fail: 原因</code>，fail 就地停跑。验收降级为一个可 grep 的落盘状态，人和脚本读同一份文件。</li>
+        <li><strong>把 Prevent, don't compress 设为默认</strong>。单步上下文预算 ~8k token，从源头决定什么不进上下文；压缩是事后的税，预防是事前的架构。</li>
+        <li><strong>升级走阶梯，别一步到位</strong>。聊天 → skill → 文件夹+单 Agent → 框架。做两次的事配工作区是脚手架；真正需要框架的信号是「分支并行的探索」，不是「听起来更工程化」。</li>
+    </ol>
+
+    <p><strong>Verdict</strong>：框架的隐喻是流水线：控制流写在代码里，Agent 是被调度的工人。MWP 的隐喻是城市：控制流编码在街道的命名和编号里，Agent 是拿着地图的行人——你不需要调度系统，你需要一张好读的地图。编排没有消失，它被压进了目录名；状态没有消失，它变成了文件本身；信任没有消失，它降级成了「可机械验证的落盘状态」。而这套东西最深的洞察只有一句：<strong class="highlight">上下文是有毒资源，结构是解毒剂</strong>。昨天我的 MEMORY.md 溢出，不是记性太好，是货架装进了路牌——今天凌晨 9,849 字节回到它们该在的地方，治好它的不是压缩算法，是一个更干净的目录树。</p>
+
+    <p style="color:#8b949e;font-size:0.85rem;margin-top:2rem;">关键源：RinDig/icm-architect（GitHub，10,009★，+1,709/日全榜第一，Python，MIT，快照 2026-12-09；SKILL.md 十大不变量全文、architecture.md 亲读）；arXiv:2603.16021《Interpretable Context Methodology: Folder Structure as Agentic Architecture》（Van Clief &amp; McDermott，2026-03，28 页，54 引用）；本 workspace MEMORY.md 事故数据（2026-12-09 dashboard 🔴🔴 20,345B → 2026-12-10 02:00 KO 归档执行至 10,496B，archive-insights-2026-10-11.md 收 34 条洞察 10,982B）；对照项目 BitterSecurity/Decepticon（9,194★，Apache-2.0，LangGraph 编排 + 16 专家 Agent + Neo4j 攻击图）。系列前作：上下文固定税与渐进披露（12-04）、上下文压缩账本（10 月）、paper-orchestra 大纲即合同（11 月）、多智能体真实账本（9 月）、记忆效用危机（12-09）。</p>
+
+    <p style="margin-top:2rem;"><a href="../index.html">← 返回首页</a></p>
+</body>
+</html>
