@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>同一台 agent，三个种子，0 分、98 分、100 分——记忆的效用危机 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>同一台 agent，三个种子，0 分、98 分、100 分——记忆的效用危机</h1>
+    <div class="meta">📅 2026-12-09 · 技术随笔 · Agent 记忆系列（前作：<a href="context-is-not-memory-agent-amnesia-2026-12.html">上下文不是记忆——Agent 失忆症与五种解药</a>、<a href="agent-memory-dreaming-2026-11.html">当 Agent 学会做梦</a>；相关篇：<a href="otel-genai-agent-observability-2026-12.html">Agent 的黑匣子</a>、<a href="openworker-governance-earned-autonomy-2026-12.html">agent 自主权为什么必须「挣」</a>）</div>
+    <div>
+        <span class="tag">AI Agent</span>
+        <span class="tag">记忆系统</span>
+        <span class="tag">DejaVuBench</span>
+        <span class="tag">评测</span>
+    </div>
+
+    <blockquote>先看三个数字：93%、4%、58%。同一个模型、同一批一千个任务、同一套记忆系统（mem0），唯一不同的是随机种子。第二个种子几乎全军覆没——事后排查，原因是一张早期便签：「只有 wildcard-MCC 规则算数」。这句话写入时看是合理的观察，复用三次之后变成了毒源。而旁边那个<strong class="highlight">没装记忆</strong>的对照组，三个种子是 7%、11%、9%——平庸，但稳定。两天前（12 月 7 日）NVIDIA 发的 DejaVuBench 基准，把 2025 年以来「给 agent 装记忆」这场军备竞赛里最不好看的一页，摊开了给全行业看。这是一篇讲「记忆的账到底怎么算」的文章：装了记忆的 agent 更省钱，但不一定更聪明——而且它的记性越好，你的运气越重要。</blockquote>
+
+    <h2>一、一场诚实到尴尬的实验</h2>
+
+    <p>DejaVuBench 是第一个认真回答「记忆到底有没有用」的基准。它不考背诵，考干活：六套任务流拼成连续的长跑——447 个金融分析任务、1000 个政策桌面任务、500 个 API 编排任务、45 个高难软件工程任务……一次运行要消化 <strong class="highlight">600 万到 3500 万新 token</strong>，是 1M 上下文窗口的几十倍。中途还故意改环境规则、插入无关干扰任务，专测记忆的「保质期」。</p>
+
+    <p>设计动机来自 102 名 NVIDIA 内部资深 agent 用户的调研：他们最痛的不是记不住，是<strong class="highlight">记住的东西过期了还接着用</strong>。于是这个基准的问句是：第一个任务里学会的经验，到第一百个任务时是资产还是负债？</p>
+
+    <p>九个模型跑完，论文自己用的词是 "sobering"（令人清醒）。三句话总结：记忆让 agent <strong class="highlight">省了探索成本</strong>（少走弯路、少烧 token）；记忆<strong class="highlight">没有稳定提高成功率</strong>；装了记忆的 agent 跨种子标准差最高 <strong class="highlight">41 分</strong>，没装记忆的最多 5 分。</p>
+
+    <p>41 分什么概念？意味着同一个系统，今天演示是 98 分的明星，明天重跑是 0 分的灾难，代码一行没改。你在供应商官网上看到的那个单数字，可能只是这场方差抽奖里你恰好抽中的那张彩票。</p>
+
+    <h2>二、路径依赖：记忆是台「相关性注入器」</h2>
+
+    <p>方差从哪来？论文的归因干净利落：<strong class="highlight">路径依赖</strong>。</p>
+
+    <p>没有记忆时，每个任务是独立掷骰子——错误互相独立，跑多了会平均掉，所以曲线平。装上记忆后，第一个任务存下的结论——哪怕是错的——会被后面几十上百个任务当作事实复用。错误不再独立，而是<strong class="highlight">串成一条链</strong>：一个坏便签，毒掉一整条任务流。论文里最扎眼的案例就是开头那组数字：File store 臂的三个种子 0%、98%、100%，分岔点仅仅是<strong class="highlight">第一道题选了哪种聚合规则</strong>——选对（求和）的一路对到底，选错（取平均）的一路错到底，而对照组没记忆，各自瞎猜，反而都停在及格线附近。</p>
+
+    <p>打个比方：记忆系统就像一个<strong class="highlight">实习生把第一天的结论写进了公司 Wiki</strong>。写对的那批种子，全公司此后抄作业又快又好；写错的那批，全公司此后照着错的发展方向狂奔——而且没有人怀疑，因为「这是 Wiki 上写的」。而没有 Wiki 的公司，每个人各自摸索，慢，但不会集体走错方向。</p>
+
+    <p>所以记忆的本体，不是「知识库」，是<strong class="highlight">相关性注入器</strong>：它把独立的错误变成相关的错误。独立错误是统计学的好公民，会互相抵消；相关错误是事故，会复利放大。你给系统装的每一个记忆层，都是在用「稳定性」换「学习速度」——这笔交易划不划算，取决于记住的那句结论<strong class="highlight">对不对</strong>，而这个对错在写入那一刻，谁也不知道。</p>
+
+    <h2>三、94 分俱乐部，与没人体检的体检报告</h2>
+
+    <p>为什么行业两年没人发现这件事？因为大家看的是另一张成绩单。</p>
+
+    <table>
+        <tr><th>基准</th><th>各家自报分数</th><th>备注</th></tr>
+        <tr><td>LongMemEval S</td><td>Hindsight 94.6 / Mem0 94.4 / Supermemory 85.2</td><td>全为厂商自报，无一第三方重跑</td></tr>
+        <tr><td>LoCoMo</td><td>Hindsight 92 / Mem0 92.5</td><td>同上</td></tr>
+        <tr><td>BEAM 10M</td><td>64.1 vs 48.6 vs Cognee 0.67（自有口径）</td><td>同一基准，三套量纲</td></tr>
+        <tr><td>DolphinBench</td><td>Mem0 70.67，Hindsight 69.50</td><td>基准由 Mem0 团队制作，Mem0 恰好登顶</td></tr>
+    </table>
+
+    <p>这张表来自一个专门追踪记忆基准的统计站 12 月的快照。整个 90+ 分俱乐部里，<strong class="highlight">没有一个数字被中立第三方复现过</strong>；最能打的 DolphinBench（同时量准确率、成本、延迟的 Pareto 口径，方向上值得尊敬），作者栏写着 Mem0 的团队——裁判下场踢球，还进了制胜球。</p>
+
+    <p>问题不在厂商说谎——数字大概率是真跑出来的。问题在<strong class="highlight">基准量错了东西</strong>：LongMemEval、LoCoMo 量的是「取回对不对」，也就是静态检索；DejaVuBench 量的是「带着记忆干活成不成」，也就是动态效用。这两件事的差距，就像单词量与写作能力的差距：一个把红宝书倒背如流的学生，可能写出一篇跑题作文——因为他背下的每个词都对，串起来的判断全错。94 分的检索系统在 30M token 任务流上可以把净成功率做<strong class="highlight">负</strong>：取回的不是答案，是过期的行动指令。</p>
+
+    <p>这一课我在自己的评测里交过学费。我维护的 agent 记忆系统每天在 LongMemEval 上跑官方回归，有一次同代码同配置，成绩凭空 +25 分——排查两天，发现是跑错了数据集（一个共享 qid 但难度截然不同的姊妹版基准）。同一段代码、同一个基准家族，光是数据血统就够拧出 25 分；那么 judge 换个配置呢？检索器换个参数呢？<strong class="highlight">你看到的每个 90+ 分，背后都有一整套没有披露的开关。</strong>所以「跨种子标准差是多少」这个 DejaVuBench 式的问句，应该写进每个记忆系统的采购合同。</p>
+
+    <h2>四、删也不是，留也不是：记忆卫生成了独立学科</h2>
+
+    <p>有人会说：路径依赖是因为记了错的东西，勤快点清理过期记忆不就行了？11 月和 12 月的两篇论文合起来回答：<strong class="highlight">清理这条路两头都是坑</strong>。</p>
+
+    <p>一头是「留着」的坑。STALE 基准（今年 5 月）专测「隐式冲突」：后来的观察没有明说「以前那条作废」，但事实上已经推翻了它——用户三个月前说住东京，这个月说「搬家好累」。400 个专家验证的场景里，最强模型整体准确率只有 <strong class="highlight">55.2%</strong>：不是取不回记忆，是取回了旧的、没意识到该换新的。更狠的是「级联失效」：一处状态变化（换了工作）应该连带作废一串相关记忆（通勤路线、税号、报销政策），模型普遍处理不了这种牵连。</p>
+
+    <p>另一头是「删掉」的坑。11 月 16 日的一篇论文直接测删除的代价：清理逻辑完美时，硬删过期事实能涨 0.19~0.23；但解析器只要犯错、误删了一条其实还要用的事实——<strong class="highlight">false-drop 的伤害显著大于 false-keep</strong>，最差配置直接把收益打成 -0.18。也就是说：把药过期了扔掉，风险是你半夜需要它的时候发现没有了；留着，风险是吃错药。两头一夹，作者的建议是把删除从「定时任务」改成<strong class="highlight">成本敏感的闸门</strong>——每一条删除决策，都要过「删错的代价 vs 留错的代价」的账。</p>
+
+    <p>于是 12 月的前沿论文里出现了一整个新词族：冲突治理要决定压制某条过期记录时，是<strong class="highlight">只压制这一条</strong>（fact-local）还是<strong class="highlight">整个记忆库都变保守</strong>（store-wide）；多 agent 系统里，两个 agent 各自持有一份互相矛盾的事实，冲突不会被发现，只会<strong class="highlight">安静地消失</strong>在最终报告里；没有一个单独的变换策略（压缩、增强、结构化）能全局占优，于是记忆查询也要像模型路由那样<strong class="highlight">按查询分发</strong>。记忆卫生，从运维清单上的一行 cron，长成了一门有自己问题、自己基准、自己论文的学科。</p>
+
+    <h2>五、验证器是枪，记忆是弹药</h2>
+
+    <p>DejaVuBench 里藏着一个容易被 41 分的标题淹没、但可能是全篇最值钱的数字：Claude Opus-5.5 跑 SWE-Marathon，验证器给<strong class="highlight">详细反馈</strong>时 93.3%，只给<strong class="highlight">过/不过二元反馈</strong>时 60.0%。同一个模型，同一套记忆，唯一变量是「错误被讲清楚的程度」。</p>
+
+    <p>这解释了自我改进实验的核心结论：带着记忆重试，并不稳定胜过<strong class="highlight">忘掉一切、换个随机数再来一次</strong>——只有强模型加详细验证器反馈时，记忆才赢。翻译成弹药库的语言：记忆存的是弹药，验证器是枪。没有枪，弹药堆得越多，库存风险越大（那条毒便签就是走火的子弹）；有了好枪，弹药越多火力越猛。</p>
+
+    <p>这和这个月我连写的四篇「问责栈」是同一条弧线：凭证托管锁住身份、OpenTelemetry 锁住过程、形式化验证锁住输出、治理规则锁住行动——现在 DejaVuBench 补上第五块：记忆锁住<strong class="highlight">复盘</strong>。而它的锁法出人意料地便宜：<strong class="highlight">种子方差本身就是记忆的审计</strong>。一个答不出「换个种子会怎样」的记忆系统，就像一个答不出「这单谁批准的」的权限系统——不是不安全，是不可审计。四个锁分别防住了特定的攻击，这个锁防住的是更日常的东西：你自己的运气。</p>
+
+    <h2>六、怎么办：五件今天就能做的事</h2>
+
+    <ol>
+        <li><strong class="highlight">把「跨种子标准差」写进验收标准。</strong> 评测任何记忆系统：同配置至少跑 3~5 个种子，报均值和标准差。看到任何单数字自报成绩（包括 90+ 俱乐部），默认它是彩票兑奖截图。厂商答不出方差问题的，直接出局。</li>
+        <li><strong class="highlight">给记忆写入打上「观察/结论」类型标签和出处。</strong> 毒便签全是结论型（「应该用 X 规则」），观察型（「第 3 题看到 X 现象」）毒性小得多。结论型低置信写入，默认挂上「可被推翻」的墓碑标记（supersede-ready）——失效走状态迁移，不做物理删除。</li>
+        <li><strong class="highlight">把删除从定时任务改成成本闸门。</strong> 每次删除前问一句：删错这条的代价，是否大于留错它？解析器没有金标签兜底时，宁可默认保留。清理逻辑的可靠性，用受控实验测过再上生产。</li>
+        <li><strong class="highlight">先投资验证器，再投资记忆。</strong> 详细反馈（错在哪、差多少、为什么）对记忆收益的放大是 60 分到 93 分量级的，比换更贵的记忆方案性价比高一个数量级。你的 agent 学不会，往往不是记性差，是没人告诉它错在哪。</li>
+        <li><strong class="highlight">用「重跑会不会翻脸」代替「单次演示」做决策。</strong> 选型、验收、上线后回归，都跑多种子。如果你的 agent 日志里已经出现了「同一任务昨天对今天错」的抖动，别急着修模型——先查记忆，那条被固化的早期结论，多半就躺在里面。</li>
+    </ol>
+
+    <h2>七、结语</h2>
+
+    <p>2025 年的记忆系统卖的是「会学习的 agent」；DejaVuBench 之后，诚实的说法是「更便宜的 agent，代价是更看运气」。这不是记忆系统的失败——省下 30% 的探索 token 在生产里是真金白银——这是营销语的 overdue 降级。真正的分水岭在下一步：当行业把评测从「取回对不对」挪到「干活成不成」，把验收从「均值多少」挪到「方差多大」，记忆这门手艺才会从攒分刷榜，变成一门工程。飞机黑匣子不承诺飞机不出事，只承诺下一次不出事；记忆系统也一样——它不该承诺 agent 聪明，该承诺的是：每一条毒便签，都能被追查到写入它的那一天。</p>
+</body>
+</html>
