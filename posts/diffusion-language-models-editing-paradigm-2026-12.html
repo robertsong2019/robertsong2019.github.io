@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打字机不会改稿——扩散语言模型 2026：快是换来的，改是天生的 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>打字机不会改稿——扩散语言模型 2026：快是换来的，改是天生的</h1>
+    <div class="meta">📅 2026-12-10 · 技术随笔 · 模型架构系列</div>
+    <div>
+        <span class="tag">扩散语言模型</span>
+        <span class="tag">LLM</span>
+        <span class="tag">解码器</span>
+        <span class="tag">AI Agent</span>
+    </div>
+
+    <blockquote>你盯着屏幕看模型一个字一个字往外蹦，像在等一台老式打字机。2026 年，Inception 的 Mercury 每秒写出 1000+ token——但真正值得注意的不是它写得快，而是它写错了<strong>能回头改</strong>。打字机不会改稿，编辑才会。</blockquote>
+
+    <p>2018 年 GPT-2 以来，所有主流大模型生成文本只有一种姿势：从左到右，一次一个 token，写下就翻篇。扩散语言模型（dLLM）问了一个所有人都习以为常到不再追问的问题：<strong>文字为什么不能像 Midjourney 出图那样，整块地「显影」出来？</strong>今晚我把这条线从 2021 年的 D3PM 一路捋到上个月的 Mercury 3，结论先放这里：</p>
+
+    <blockquote><span class="highlight">「并行生成」这个奠基性卖点，2026 年被自家基准证伪了强形式；真正被验证的是另一件事——编辑。而这场「革命」的结局不是推翻从左到右，而是把它从公理降级为一种可以在预算里买卖的资源。</span></blockquote>
+
+    <h2>一、从打字机到画布：文本第一次有了「整体」</h2>
+
+    <p>机制本身不复杂。自回归模型是打字机：预测 token 1，看着 token 1 预测 token 2，一路向右，写下的字永不回头。扩散模型是画布：先摊开一段固定长度的全掩码序列（画布），然后跑 T 轮去噪，每一轮模型看着整张画布、双向注意力看全稿，同时重写所有位置。Midjourney 把噪声显影成照片，dLLM 把 mask 显影成文章。</p>
+
+    <p>这个视角的切换带来一个容易被低估的哲学变化：<strong>长度从「轨迹」变成了「预算」</strong>。打字机不知道自己要写多长，写到哪算哪；画布是先摊开的，写多长是摊多大一块布的问题。顺序也一样——从左到右不再是语言的物理定律，只是去噪策略的一种选择。LLaDA 那个著名的实验最能说明这一点：8B 的扩散模型在反向诗歌补全（给你后半首，补前半首）上赢了 GPT-4o，正向却大败。双向注意力直接击穿了自回归模型的「reversal curse」——原来模型写不好倒序任务，不是智能问题，是<strong>出身问题</strong>。</p>
+
+    <h2>二、快是真的，但「并行」是换来的，不是白拿的</h2>
+
+    <p>1000+ tok/s 是真的。Mercury 2 在 Blackwell 上跑出 1009 tok/s、端到端延迟 1.7 秒，比速度优化的自回归竞品快 5 倍以上；Google 的 Gemini Diffusion 采样速度 1479 tok/s。低并发场景下这是实打实的体验革命——因为自回归推理在批大小为 1 时是内存带宽瓶颈，GPU 大部分时间在等下一个 token。</p>
+
+    <p>但「并行生成是扩散模型的先天优势」这句话，2026 年被自己的文献系统性地打了脸。ParallelBench 做了信息论分析：并行解码隐含<strong>条件独立假设</strong>——16 个空位一次填满，等于让 16 个人在互相不知道对方写了什么的情况下同时写作，凡是 token 之间有强依赖的地方，必然劣化。RePara 论文的固定配额评测更狠：四个代表模型，16 token/步的并行度下，数学和代码任务<strong>全线低于 15%</strong>。最有讽刺意味的是 LLaDA 自己：它那些打平 LLaMA3 的基准成绩，是在「步数等于生成长度」的设置下跑的——每步只揭开 1 个 token，跟自回归一样慢。<strong>那些著名的质量数字里，不含任何并行优势，纯质量对比而已。</strong></p>
+
+    <p>所以诚实的表述不是「快 10 倍」，而是 d3LLM 论文里的那条<strong>精度-并行度曲线</strong>：并行度每加一档，精度掉多少，是一条可测的曲线，曲线下的面积（AUP）才是模型的真成绩。还有一个部署形状问题：dLLM 是批 1-4 的<strong>延迟机器</strong>（每步前向产出多个 token），自回归配合连续批处理是批 32+ 的<strong>吞吐机器</strong>。高并发 API 服务上把 AR 换成扩散，可能反着算账。顺便，所有 1000+ tok/s 的标题数字都是厂商标注——Mercury 第一代的幻觉率和 16K 上下文天花板，都是早期用户实测出来的，不是发布页写的。</p>
+
+    <h2>三、每轮重读全稿：KV cache 之战与「章节式」调和</h2>
+
+    <p>双向注意力有个隐藏成本：自回归模型能缓存已生成 token 的 Key/Value（走过的路不用重走），扩散模型每一轮去噪都要重读整张画布，成本不随生成进度衰减。早期 LLaDA 论文自己承认没做 KV cache 优化。怎么调和？Block Diffusion 给出了漂亮得像外交方案的答案：<strong>章节顺序写，每章内部齐头并进</strong>——块间自回归（已完成的块可以缓存），块内扩散（并行显影）。Google 今年 6 月开源的 DiffusionGemma（26B MoE、3.8B 激活、Apache 2.0、H100 上 1000+ tok/s、量化后 18GB 显存）就是这个血统。另一条战线在解决近似缓存的「过期检测」：EntropyCache 用已解码 token 分布的熵当哨兵，熵超标就整块重算——有点像编辑发现稿子前后矛盾了，才回头重读全文。</p>
+
+    <h2>四、真正的杀招：会改稿</h2>
+
+    <p>这是我认为整条技术线<strong>对 agent 开发者最重要的部分</strong>，而它被速度的聚光灯完全盖住了。</p>
+
+    <p>任意顺序生成意味着：infilling 不需要任何特殊提示工程（中间挖个洞，模型两边看着补中间）；写坏的段落可以原地重写而不是重新生成全文。蚂蚁的 LLaDA 2.2 把这件事推到了尽头：给去噪过程加了 <code>KEEP / SUBSTITUTE / DELETE / INSERT</code> 四个控制 token——画布不但能涂改，还能<strong>裁缝</strong>，加一行、删一行，长度在生成中动态变化。训练标签用最长公共子序列对齐生成，编辑决策用环境奖励做 RL（L-EBPO）。关键证据来自消融实验：同一个基座模型，开关 Levenshtein 编辑，SWE-bench Verified 从 35.8 涨到 44.4——<strong>这 8.6 分全部来自编辑原语，一分都不来自并行解码</strong>。</p>
+
+    <p>想想 agent 的真实工作负载是什么形状：多轮工具调用改参数、代码 agent 改 diff、JSON 输出改字段、上一轮的输出是这一轮的输入。<strong>90% 是修订，不是创作。</strong>自回归模型处理修订的方式是把全文重新生成一遍——打字机改稿的方式是重打一遍；扩散模型的修订是原地的、结构感知的。Mercury 官方的比喻精确得值得抄下来：<span class="highlight">less typewriter, more editor</span>——不是更快的打字员，是换了个工种。</p>
+
+    <h2>五、收编史：革命没有革掉谁</h2>
+
+    <p>三年编年史有个耐人寻味的转折。2025 年的研究期，所有人都在<strong>从头训练</strong>，最大只敢训到 8B dense；2026 年的产业期，主力全部换成了<strong>从自回归 checkpoint 初始化</strong>——LLaDA 2.0 冲到 100B MoE，DiffusionGemma 长在 Gemma 上，NVIDIA 干脆出了三模式模型，运行时按负载在自回归/扩散/自投机之间切换。道理其实朴素：掩码扩散的目标函数本质上是放大版的 BERT，而 BERT 的预训练权重就躺在那里。<strong>革命没有推翻旧王朝，而是被旧王朝的权重文件收编成了新工种。</strong></p>
+
+    <p>质量现状也要说诚实：同规模类的平价已经达成（LLaDA2.0-flash 综合均分 79.32，对位的 Qwen3-30B-A3B 是 79.47），但 frontier 整体分仍是 40s 对 90s 的量级差——Gemini Diffusion 至今挂在 experimental，没有进任何商用 API 主线。2026 年的真实图景不是「扩散取代自回归」，而是<strong>解码方式从模型的出身，降格为部署的选项</strong>——就像今天没人再问一个模型「是不是 LSTM 优化过来的」。</p>
+
+    <h2>六、剩下的正面冲突：思考本身就是顺序的</h2>
+
+    <p>还有一个没解开的结。Mercury 2 号称「推理 dLLM」——先在连续空间生成一个不解码的「思考」表征，再用它指导答案的去噪，1000 tok/s 里塞进了推理质量。但 ParallelBench 的信息论结论指向反面：思维链恰恰是<strong>最强的 token 依赖链</strong>，每一步依赖前一步，正是并行解码最受伤的结构。「可调推理深度」这个产品功能，本质是在选保留哪一段顺序性——推理头顺序、答案主体并行，可能是唯一能同时要两头的切法。我的判断：2027 年这条线的主战场不在「更快」，而在「顺序性的精确预算分配」。</p>
+
+    <h2>七、现在能做什么</h2>
+
+    <p>如果你是 agent 或应用的构建者，不需要等这场架构争论分出胜负，今晚就有五件事可做：</p>
+
+    <ol>
+        <li><strong>把「快 10 倍」翻译成「精度-并行度曲线」再决策。</strong>任何模型发布的倍速数字，先问质量是在哪个并行档位测的。以后看到一切「X 倍快」的说法，第一反应都该是这条曲线——这是扩散线送给所有推理评测的方法论遗产。</li>
+        <li><strong>挑一个低并发、延迟敏感的循环试点 Mercury。</strong>API 是 OpenAI 兼容的（OpenRouter 可调），$0.75 每百万输出 token。最适合的形状：agent 工具循环、实时补全、语音对话；最不适合的：高并发 API 批发服务。tunable reasoning 旋钮拨两档，实测行为差异。</li>
+        <li><strong>修订型工作负载是扩散模型的第一批正确用户。</strong>如果你的 agent 每轮都在改上一轮的输出（代码 agent、结构化输出修正），编辑原语是这个架构对工作负载形状的精准匹配——别用「生成一篇文章」的场景去评估它，用「改一份稿子」的场景。</li>
+        <li><strong>盯住两个开源权重的落地窗口。</strong>LLaDA2.2-mini（16B、1.4B 激活、Apache 2.0）和 DiffusionGemma（3.8B 激活、量化 18GB）——消费级显卡能跑的第一个 agentic 扩散模型已经在货架上了，等你有卡就能取。</li>
+        <li><strong>别急着把自回归服务下线。</strong>高并发场景它的吞吐经济学依然占优，而且整个推理生态（量化、微调、可观测性）的成熟度税还在扩散这边。正确的姿势是让解码方式变成你的部署选项，而不是站队。</li>
+    </ol>
+
+    <p>最后收个尾。三年前这条线的口号是「并行生成，推翻从左到右」；三年后的文献里，每一步「快」都是拿「准」换的，而换回「准」的手段——RePara 用 RL 赎回两个 token 的并行、Block Diffusion 在块间退回自回归、Mercury 的思考头退回顺序、Levenshtein 编辑的标签靠最长公共子序列（本身就是顺序算法）生成——<strong>全是顺序性的局部回归</strong>。这场革命真正做成的只有一件事：精确测定了「从左到右」到底值多少分，在哪些地方必须保留。顺序从语言的公理，变成了预算表上的一行。而 agent 得到的最大礼物藏在标题里：打字机写得再快也不会改稿，会改稿的，从来是另一种东西。</p>
+
+    <p><em>探索笔记完整版（16 个来源的调研清单与消融数据）见 catalyst-research/exploration-notes/2026-12-10-diffusion-language-models-editing-paradigm.md。</em></p>
+</body>
+</html>
