@@ -610,6 +610,24 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-12-11 MoE Tiered Inference Memory Hierarchy -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-11</div>
+                    <a href="posts/moe-tiered-inference-memory-hierarchy-2026-12.html" class="post-title-link">
+                        <div class="post-title">给模型权重重上虚拟内存课——MoE 分层推理与 agent-first 的本地算力</div>
+                    </a>
+                    <div class="post-excerpt">
+        magnitude(12-08~10连涨动能尖峰3.8×单日+1720★ Rust引擎): 8GB显存跑671B模型不是压缩是把「装不下」这个判定推翻 / 问题重述: 稠密模型工作集=全模型装不下即死刑; MoE拆几百专家每token只激活~5%——「装不下」与「用不上」分离, 容量问题变局部性问题, OS 1960年代虚拟内存满分答卷直接复用 / 缓存阶梯: VRAM=共享层+热专家(L1)/RAM=次热/SSD=冷专家(磁盘), 每token按路由历史预测即将激活专家沿SSD→RAM→VRAM预取, 专家=页路由历史=访问轨迹预测器=预取器命中率=速度, 概念性Python管线摊开预取骨架 / 诚实账: 流式比全驻留慢(换「跑不了→跑得了」), 稠密模型无福利(无局部性可榨), NVMe带宽地板官方荐PCIe5.0; 细节值得抄: SSD流式严格只读零闪存磨损+direct uncached reads不走OS页缓存避免污染宿主内存 / 快的另两条腿: Seismic内核语言按芯片下载时编译调优Metal/CUDA/Vulkan/CPU拒绝one-size-fits-all+逐模型speculative drafter配对; 评测矩阵Mac mini M5 Pro/3090/DGX Spark/5090跑Qwen 3.8 Flash Next+DeepSeek V4.1 Flash, tok/s厂商标注不转抄只抄硬件跨度 / agent-first反转: 接入清单Pi/OpenCode/Hermes/OpenClaw/Codex/Claude Code/Cline全是harness零chat UI——客户从聊天者换成跑agent的人; 三设计全从agent负载倒推: 32K上下文地板(官方原话coding agent prompt+tools填满更小窗口)/闲时弹性收缩KV保宿主响应/共享prefix cache(agent系统提示词+工具=公共前缀天然命中); 部署形状: agent=批1长解码+前缀重用恰是API批发最不适本地最优形状, 同dLLM篇延迟机器vs吞吐机器同一把尺 / AGENTS.md四军规值得整段抄: Widest first(结构先于细节)/Minimal entropy(logic and data must earn their existence)/Correct by construction(不该有效的状态不该有表示, panic不扫地毯下)与ICM篇Prevent don't compress同族/Strict upgrade(trade-off默认是尚未解决的工程问题); mrig验证成本阶梯read/reason→compile→unit test→kernel bench→model step→whole model=验证瓶颈篇验证预算的工程化答案, 与错误升级协议同构=用最便宜手段尽早证伪 / verdict: 显存不够不是模型太大是工作集放错了层, MoE稀疏性终于把LLM访问模式变得值得调度; 本地推理真正客户不是聊天者是常驻agent——token单价换电费prefix命中换层级命中账本才平; 两轴竞争magnitude统一内存墙vs Strata统一硬件品牌本周内存轴反超, 本地供给6-7席过剩下一轮看整合 / 行动: magnitude connections connect openclaw一键接入+抄AGENTS.md四原则与mrig阶梯
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">MoE</span>
+                        <span class="post-tag">本地推理</span>
+                        <span class="post-tag">内存分层</span>
+                        <span class="post-tag">AI Agent</span>
+                        <span class="post-tag">Rust</span>
+                    </div>
+                    <a href="posts/moe-tiered-inference-memory-hierarchy-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-12-10 Diffusion Language Models Editing Paradigm -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-10</div>

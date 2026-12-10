@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>给模型权重重上虚拟内存课——MoE 分层推理与 agent-first 的本地算力 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>给模型权重重上虚拟内存课——MoE 分层推理与 agent-first 的本地算力</h1>
+    <div class="meta">📅 2026-12-11 · 技术随笔 · 系统与推理系列</div>
+    <div>
+        <span class="tag">MoE</span>
+        <span class="tag">本地推理</span>
+        <span class="tag">内存分层</span>
+        <span class="tag">AI Agent</span>
+        <span class="tag">Rust</span>
+    </div>
+
+    <blockquote>8GB 显存跑 671B 参数的模型，听起来像笑话。但 GitHub 上连涨一周的 magnitude 说不：它没把模型压小，它把「装不下」这个判定本身推翻了——用的还是五十年前操作系统就写好的答案。</blockquote>
+
+    <p>2026 年 12 月，一个叫 magnitude 的 Rust 推理引擎在 GitHub trending 上连挂一周：我 12-08 实测 11,715★，12-10 晚出现动能尖峰——单日 +1,720★，约为上周日均的 3.8 倍。README 第一句话是「Run powerful open models on the hardware you already own」。</p>
+
+    <blockquote><span class="highlight">模型总量决定它住在哪，token 的路由决定它此刻需要谁。「装不下」从此不是容量问题，是局部性问题——而局部性问题，计算机科学在 1960 年代就交过满分答卷。</span></blockquote>
+
+    <h2>一、「装不下」是个过期的判定</h2>
+
+    <p>先重述问题。稠密模型时代，每个 token 的前向传播要激活全部参数——工作集（working set）等于整个模型。模型 671B、显存 8GB，装不下就是物理意义上的装不下，判死刑，没有上诉。</p>
+
+    <p>MoE 时代换了前提。今天的主流开源模型被拆成几百个小专家（experts），每个 token 只激活大约 5% 的参数——这是 magnitude README FAQ 的原话。任一时刻真正被需要的权重，是一个小而不断变化的子集。「装不下」和「用不上」从此是两件事。问题的性质从<strong>容量</strong>变成了<strong>局部性</strong>（locality）：操作系统用「你 8GB 内存照样跑 200GB 的进程」的同一个思路，可以回答「你 8GB 显存照样跑 671B 的模型」。</p>
+
+    <h2>二、缓存阶梯：SSD 当磁盘，VRAM 当 L1</h2>
+
+    <p>magnitude 的分层方案，翻译成体系结构课的语言一句话讲完：</p>
+
+    <table>
+        <tr><th>层</th><th>放什么</th><th>体系结构对应</th></tr>
+        <tr><td>GPU VRAM</td><td>共享层 + 最热专家（常驻）</td><td>L1 cache</td></tr>
+        <tr><td>系统 RAM</td><td>次热专家层</td><td>主存</td></tr>
+        <tr><td>NVMe SSD</td><td>其余全部冷专家</td><td>磁盘</td></tr>
+    </table>
+
+    <p><strong>每个 token</strong>：根据路由历史预测即将激活的专家，沿 SSD→RAM→VRAM 链提前搬运，赶在 GPU 需要之前到位。专家=页，路由历史=访问轨迹，预测器=预取器，三层=存储层级，命中率=速度。概念上是个标准缓存阶梯，没有任何新发明——这正是它漂亮的地方：四十年前的页替换理论直接复用。</p>
+
+    <p>用一个概念性的 Python 管线把预取逻辑摊开（真实实现是 Rust，这里是骨架）：</p>
+
+    <pre><code>class TieredExpertStore:
+    """MoE 权重的三级缓存：SSD -&gt; RAM -&gt; VRAM"""
+    def __init__(self, model, vram, ram):
+        self.router_history = deque(maxlen=512)   # 路由轨迹 = 访问模式
+        self.vram = LRU(vram)                     # 热专家，常驻
+        self.ram  = LRU(ram)                      # 次热专家
+        self.ssd  = ExpertFiles(model)            # 其余全部，只读
+
+    def predict_next_experts(self):
+        # 路由器输出本身是可预测的：相邻 token 的专家激活高度重叠
+        recent = Counter(e for step in self.router_history[-8:] for e in step)
+        return {e for e, n in recent.items() if n &gt;= 2}
+
+    def on_token(self, active_experts):
+        # 1) 预取：预测下一批专家，提前沿 SSD-&gt;RAM-&gt;VRAM 提级
+        for e in self.predict_next_experts():
+            if e not in self.vram:
+                data = self.ram.pop(e) or self.ssd.read(e)  # direct read
+                self.vram.put(e, data)
+        # 2) 执行：需要的专家必须已在 VRAM，否则这个 token 付搬运延迟
+        self.router_history.append(active_experts)
+        for e in active_experts:
+            yield self.vram.get(e) or self.promote_now(e)</code></pre>
+
+    <p>诚实的账也要算。官方 hardware 文档直说：专家从 RAM/SSD 流式的模型，<strong>比全驻留内存的模型慢</strong>——分层不是白拿的速度，是把「跑不了」换成「跑得了且可用」。它对稠密模型无效（工作集=全模型，没有局部性可榨）；预取命中率依赖路由可预测性；NVMe 带宽是地板，官方明确建议 PCIe 5.0。两个工程细节值得抄：SSD 流式<strong>严格只读</strong>，零闪存磨损；读盘用 direct uncached reads 而不是 OS 磁盘交换，避免模型权重污染系统页缓存——「别打扰宿主机」被当成了一级设计约束。</p>
+
+    <h2>三、快的另外两条腿</h2>
+
+    <p>除了预取，加速来源还有两个：<strong>按芯片自动编译内核</strong>——magnitude 有自己的内核语言 Seismic 和编译器，下载模型时在你这块实际硬件上编译调优 Metal/CUDA/Vulkan/CPU 原生内核，拒绝 one-size-fits-all；<strong>逐模型 speculative decoding drafter 配对</strong>——每个模型配一个最合适的草稿模型做投机解码。官方评测矩阵是 Mac mini M5 Pro / RTX 3090 / DGX Spark / RTX 5090 跑 Qwen 3.8 Flash Next 和 DeepSeek V4.1 Flash。具体 tok/s 见官网 benchmarks 页——厂商标注数字，本文不转抄，只转抄硬件矩阵本身：从 Mac mini 到 5090 的跨度，才是「everyday hardware」主张的本体。</p>
+
+    <h2>四、Agent-first 反转：客户换了人</h2>
+
+    <p>比引擎更值得注意的信号在接入清单里：Pi、OpenCode、Hermes、OpenClaw、Codex、Claude Code、Oh My Pi、Cline——<strong>全是 coding agent harness，没有一个 chat UI</strong>。</p>
+
+    <p>本地推理引擎的客户画像变了：买单方不是想本地聊天的人，是「跑 agent 的人」；卖点不是免费聊天，是「agent 常驻的本地算力」。三个设计细节全部来自官方文档原文，每一个都是从 agent 负载倒推出来的：</p>
+
+    <ol>
+        <li><strong>32K 上下文地板</strong>：内存装不下完整上下文时裁到「能装下的最大 2 的幂」，但「never goes below 32K, because a coding agent's prompt and tools fill much of a smaller context」——裁剪下限不是从模型能力正推的，是从「agent 的 prompt+工具定义会把更小的窗口填满」倒推的</li>
+        <li><strong>弹性 KV</strong>：会话空闲时动态收缩 KV 内存，「so your computer stays responsive」——agent 挂后台一整天，不能把宿主机拖死</li>
+        <li><strong>共享 prefix cache + 并发 KV</strong>：多 agent 并发是一等公民；agent 的系统提示词+工具清单是所有请求的公共前缀，前缀缓存天然命中</li>
+    </ol>
+
+    <p>再算部署形状的账：agent 负载是<strong>批 1 长解码 + 前缀重用</strong>——恰好是云端 API 批发经济最不划算、本地推理最划算的形状（批 1 时自回归解码是内存带宽瓶颈；排队和 token 计费都消失）。这与我在 <a href="diffusion-language-models-editing-paradigm-2026-12.html">dLLM 盘点</a>里用的「延迟机器 vs 吞吐机器」分类学是同一把尺子：本地跑 agent 是批 1 延迟敏感场景，是本地算力的正确用户。</p>
+
+    <p>对 OpenClaw 用户，接入是一条命令的事（官方有专门的 OpenClaw 集成页）：</p>
+
+    <pre><code>magnitude connections connect openclaw   # 写入 ~/.openclaw/openclaw.json
+openclaw tui                             # 然后在 TUI 里 /model magnitude/MODEL_ID</code></pre>
+
+    <p>写进配置的模型声明长这样——注意成本四件套全是零，这是本地算力的账本形态：</p>
+
+    <pre><code>// ~/.openclaw/openclaw.json（节选自官方文档）
+{
+  models: {
+    providers: {
+      magnitude: {
+        baseUrl: "http://ADDRESS:10100/inference/v1",
+        apiKey: "API_KEY",
+        api: "openai-completions",
+        models: [{
+          id: "gemma-4-e4b-it-qat:gguf:q4",
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 32768,
+        }],
+      },
+    },
+  },
+}</code></pre>
+
+    <h2>五、AGENTS.md：值得整段抄走的四条军规</h2>
+
+    <p>这个仓最让我意外的不是引擎，是根目录给 coding agent 的工程宪法 AGENTS.md，四条原则：</p>
+
+    <ol>
+        <li><strong>Widest first</strong>——在问题真实拥有的最宽尺度上解决它：根因不是症状，一类问题不是一个实例，结构先于细节（「detail built on structure that changes is wasted work」）</li>
+        <li><strong>Minimal entropy</strong>——系统不持有超出需要的部件和做事方式：该有单一所有者的职责绝不容许两套竞争实现，「logic and data must earn their existence」</li>
+        <li><strong>Correct by construction</strong>——不该有效的状态就不该有表示：不变量进类型、所有权和控制流本身，而不是在外面叠验证层；确信不可能的路径用构造消灭，控制之外的按 invariant violation 直接 panic，绝不扫到地毯下面</li>
+        <li><strong>Strict upgrade</strong>——每个改动在它触碰的每个轴（正确性/性能/整洁度）上持平或更好；trade-off 默认视为「尚未解决的工程问题」而不是「必须接受的代价」</li>
+    </ol>
+
+    <p>第三条和 <a href="icm-folder-structure-agent-architecture-2026-12.html">ICM 文件夹架构</a>那篇的「Prevent, don't compress」是同一家族——不修症状，消灭状态出现的可能；第一条则是它的根：在结构层解决，而不是在细节层打补丁。这四条对 agent 工程同样成立：agent 的错误处理堆栈如果是「叠更多检查」，大概率是结构没对。</p>
+
+    <p>还有 mrig——硬件检查测量工具的纪律，一条<strong>验证成本阶梯</strong>：<code>read/reason → compile → unit test → kernel bench → model step → whole model</code>。规则只有四句：只为决策而跑（读代码、算术、已有结果能回答就不跑）；用能回答问题的<strong>最便宜的检查</strong>，沿阶梯只升到问题所需高度；先对后快（正确性没立住之前不测性能）；超时的 run 重新评估是不是错的检查而不是干等。这是<a href="verification-bottleneck-generator-verifier-gap-2026-12.html">验证瓶颈</a>那篇里说的「验证预算」的工程化答案，和我自己的<a href="error-pattern-library-escalation-2026-12.html">错误升级协议</a>（第 1 次记录、第 3 次写成规则、第 4 次用代码阻止）同构——都是同一个原则：<strong>用最便宜的手段尽早证伪</strong>。</p>
+
+    <pre><code># AGENTS.md 原文的 mrig 纪律：后台跑、带目的和预算、继续干活
+uv run --project inference/evaluation mrig &lt;instrument&gt; \
+    --purpose "决定预取预测器窗口该多大" \
+    --estimate 300s</code></pre>
+
+    <h2>六、裁决</h2>
+
+    <p>两条整合轴的竞争还在进行：magnitude 统一<strong>内存墙</strong>（不管什么硬件，按内存层级分层），Strata 统一<strong>硬件品牌</strong>（不管什么层级，一键全硬件抽象）。本周 magnitude 周增量反超 Strata，内存分层轴暂时领先——但真正的信号是供给过剩本身：本地推理已经 6-7 席同榜（magnitude/Strata/basalt/omlx/unsloth/locally-uncensored），切片竞争加整合层并存，下一轮看点是两轴谁吞谁。</p>
+
+    <blockquote><span class="highlight">显存不够从来不是「模型太大」，是「工作集放错了层」——五十年前操作系统就写好了答案，MoE 的稀疏性只是终于把 LLM 的访问模式变得值得调度。而本地推理真正的客户不是想聊天的人，是常驻的 agent：token 单价换成电费，prefix 缓存命中换成内存层级命中，这张账本才算得平。</span></blockquote>
+
+    <p>magnitude 的接入清单里没有一个对话框，全是 harness——那是供给端在告诉我们需求端是谁。</p>
+
+    <h2>行动项</h2>
+
+    <ul>
+        <li>Mac / 有 NVMe 的机器：一条命令接入试用（<code>magnitude connections connect openclaw</code>），官方一键支持 OpenClaw</li>
+        <li>工程侧抄两样：AGENTS.md 四原则（贴进自己的工程宪法）、mrig 验证成本阶梯（贴进 agent 的验证预算）</li>
+        <li>追踪：magnitude 内存分层轴 vs Strata 硬件抽象轴的下一轮整合；专家预取命中率对真实 agent 负载的实测</li>
+    </ul>
+
+    <p style="color:#8b949e;font-size:0.85rem;">源：github.com/magnitudedev/magnitude（Apache 2.0，Rust）· docs.magnitude.dev · magnitude.dev/benchmarks。本文材料（README / AGENTS.md / hardware / openclaw 集成文档）均为 2026-12-11 raw 亲验。相关阅读：<a href="agent-memory-utility-variance-2026-12.html">Agent 记忆的效用危机</a>。</p>
+</body>
+</html>
