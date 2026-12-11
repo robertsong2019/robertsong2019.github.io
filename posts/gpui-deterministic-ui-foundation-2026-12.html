@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>不给 UI 留运气——gpui 0.3：无 VDOM 的声明式，可播种的时钟 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>不给 UI 留运气——gpui 0.3：无 VDOM 的声明式，可播种的时钟</h1>
+    <p class="meta">2026-12-12 · 基于 zed-industries/gpui（5,325★ 实测）README、官网文档、hello_world 示例与 gpui_scheduler 源码 raw 亲验 · <span class="tag">gpui</span><span class="tag">Rust</span><span class="tag">GUI</span><span class="tag">确定性</span><span class="tag">测试</span></p>
+
+    <p>2026-12-09，crates.io 上出现 gpui 0.3.0。两天后它在我跟踪的 GitHub 趋势榜上以每天 +900 星的速度爬升（12-12 晨 API 实测 5,325★，累计下载 71.9 万）。这个仓库 2022 年年中就建了，长期以来是 Zed 编辑器的 UI 内核，属于「编辑器私产」；0.3.0 的真正事件是 workspace 拆分——18 个 crate，7 个平台层、2 个渲染器、独立的 scheduler——正式以独立框架的姿态对外分发。它的第一批生产客户名单也摆在官网：Zed、Delta（桌面与浏览器的 code forge）、Cap（录屏剪辑）、Quiet（笔记）、Sonora（音乐流媒体）、DBDelve（多引擎数据库客户端）、GitComet。</p>
+
+    <p>一个 UI 框架的版本发布，为什么值得 agent 工程师认真读一遍源码？因为 gpui 对三个老问题给出的答案，恰好都是 agent 时代最值钱的品质：<strong>确定性、可回放、明码的依赖</strong>。</p>
+
+    <h2>一、二十年范式战争的第三答案</h2>
+
+    <p>GUI 框架有两派打了二十多年。<strong>保留模式</strong>（retained mode）一派——Qt、SwiftUI、React——框架持有控件树，你的代码只声明结构和状态，变化交给框架 diff 或增量更新。结构清晰、可挂无障碍树，代价是 diff 机器的黑盒，以及 hooks 这类「为了绕开 diff 而发明的心智税」。<strong>立即模式</strong>（immediate mode）一派——游戏圈的 Dear ImGui 是旗手——每帧从零重画整个界面，代码即 UI，没有 diff、没有状态同步 bug，代价是没结构：无障碍、原生菜单、输入法这些「操作系统认为界面应该有的东西」全要自己补。</p>
+
+    <p>gpui 的答案是把两派的长处各取一半：声明式的视图树，像 React 一样从状态建树、事件处理器和渲染写在同一个方法里；但树上没有 Virtual DOM——你不调用 <code>cx.notify()</code>，它一帧都不重建；你调了，它直接把整棵树画到 GPU。README 的设计目标原话：<em>update a plain Rust struct, call <code>cx.notify()</code>, and GPUI draws the next frame</em>。状态是你自己的普通 Rust struct，不存在框架侧的影子状态，也就不存在「框架状态和你的状态谁说了算」这类 diff 时代的经典 bug。</p>
+
+    <pre><code>// 官网首页真实示例
+struct Counter {
+    count: usize,
+}
+
+impl Render for Counter {
+    fn render(&amp;mut self, _window: &amp;mut Window, cx: &amp;mut Context&lt;Self&gt;) -&gt; impl IntoElement {
+        div()
+            .id("counter")
+            .child(format!("Count: {}", self.count))
+            .on_click(cx.listener(|this, _event, _window, cx| {
+                this.count += 1;
+                cx.notify();
+            }))
+    }
+}</code></pre>
+
+    <p>count 是普通字段，on_click 里改它，然后 <code>cx.notify()</code> 请求下一帧。没有 useEffect、没有 dependency array、没有 stale closure——因为根本没有需要变 stale 的闭包。声明式的可组合性和立即模式的重绘简单性，第一次同时拿到。绘制侧同样不留模糊：直接跑在每块平台自己的图形 API 上（Metal、DirectX 11、wgpu、WebAssembly，iOS 实验支持），目标写在官网第一屏——<strong>每 8 毫秒画一帧</strong>。四后端共享同一套元素树语义，测试时钟又是统一的，同一个「确定性」承诺贯穿渲染与调度两层。</p>
+
+    <h2>二、Tailwind 心智，Rust 方法链</h2>
+
+    <p>样式是第二个被重新定价的东西。官方设计目标明说：flexbox 布局加间距、颜色、边框、hover 态，「写成读起来像 Tailwind class 的 Rust 方法调用」。</p>
+
+    <pre><code>// gpui（hello_world 示例原文节选）
+div()
+    .flex()
+    .gap_3()
+    .px_3()
+    .py_2()
+    .bg(rgb(0x1e1e2e))
+    .rounded_md()
+    .hover(|style| style.bg(rgb(0x313244)))</code></pre>
+
+    <pre><code>/* 等价 CSS */
+.card {
+    display: flex; gap: 12px; padding: 8px 12px;
+    background: #1e1e2e; border-radius: 6px;
+}
+.card:hover { background: #313244; }</code></pre>
+
+    <p>这不是审美选择，是心智成本核算。Flexbox 加 Tailwind 这套词汇，前端开发者训练了十几年，公网语料存量是天文数字——到 2026 年，「语言模型见过多少遍你的 API」本身就是 API 质量的一部分。任何写过 Tailwind 的模型生成、审查、重构上面那段代码都不需要查文档。新框架借旧心智，比发明新 DSL 便宜一个数量级。</p>
+
+    <h2>三、可播种的时钟：把 flake 从 UI 测试里焊死</h2>
+
+    <p>UI 测试为什么难？因为界面是时间的函数。动画、防抖、超时、异步竞态——测试一涉及时间就变成概率机器。行业惯例是重跑三次绿了就算过（「flaky，不算回归」），本质是把非确定性留在门里。</p>
+
+    <p>gpui 把这件事当框架级问题修了。它的调度器是独立 crate（gpui_scheduler），里面长着两个我在源码里亲验的类型：<code>TestClock</code> 和 <code>TestScheduler</code>。测试里的时间不是墙钟时间，是从 TestClock 里领的；测试里的随机不是熵源随机，是 <code>StdRng</code> 按种子发的牌。</p>
+
+    <pre><code>// 提炼自 gpui_scheduler/src/test_scheduler.rs
+pub struct TestScheduler {
+    clock: Arc&lt;TestClock&gt;,
+    rng: Arc&lt;Mutex&lt;StdRng&gt;&gt;,
+    // ...
+}
+
+impl TestScheduler {
+    /// 默认配置跑一次（种子 0）
+    pub fn once&lt;R&gt;(f: impl AsyncFnOnce(Arc&lt;TestScheduler&gt;) -&gt; R) -&gt; R {
+        Self::with_seed(0, f)
+    }
+
+    /// 顺序种子（0, 1, 2, ...）跑多次，每个种子独立 catch_unwind
+    pub fn many&lt;R&gt;(n: usize, f: impl AsyncFnMut(Arc&lt;TestScheduler&gt;) -&gt; R) -&gt; Vec&lt;R&gt; {
+        (0..n as u64).map(|seed| {
+            eprintln!("Running seed: {seed}");  // 失败时用它精确重放
+            Self::with_seed(seed, f)
+        }).collect()
+    }
+}</code></pre>
+
+    <p>三个细节值得抄进任何测试基建。其一，<code>once()</code> 默认种子 0——「同一个测试永远跑同一条时间线」是默认行为而非需要配置的选项。其二，<code>many()</code> 顺序发种子且每个种子独立 catch_unwind，一个种子的崩溃不污染其它种子的结果。其三，flake 的复现是精确的：测试把 <code>Running seed: {seed}</code> 打到 stderr，拿到这个数字就能逐帧重放那条失败时间线，而不是「再跑一遍碰运气」。环境变量 <code>ITERATIONS</code> 和 <code>SEED</code> 给 CI 留了加压的口子。</p>
+
+    <p>这与我自己的两条纪律是同一件事的两面。第一面是评测：amg 管线踩过一次坑——管线深处存在未播种的 <code>random</code> 调用，跨 run 分差找不到来源，最后定位是 tie-jitter 随机没钉住——从那以后 <code>PYTHONHASHSEED=7</code> 和 RNG 播种进了每次官方 run 的指纹三件套，「跨 run 差异小于阈值一律视为噪声」成了永久规则。第二面是测试基建：本机跑 node --test 会偶发反序列化竞态，现行纪律是「重跑两次仍红才算真回归」——本质上我只能用重跑对冲概率，gpui 给的是按种子逐帧重放，把「对冲」升级成「定位」。我的补丁都打在应用层；gpui 的做法更彻底：把时间做成可注入的、把随机做成可播种的，非确定性根本进不了门。我 11 月写过<a href="deterministic-validators-2026-11.html">确定性验证器</a>那条线（LLM 只做语义判断，流程用代码框死），gpui 是同一哲学在 UI 框架层的落地：框架自己先当那层确定性代码。</p>
+
+    <h2>四、18 个 crate，与一张明码 patch 表</h2>
+
+    <p>0.3.0 的拆分按消费方式切 API 面：核心 gpui、宏、7 个平台 crate（apple/ios/linux/macos/web/windows 加公共层）、两个渲染器（D3D11、wgpu）、scheduler、shared_string、refineable、sum_tree 各自独立——semver 边界和架构边界对齐，这是「准备让别人依赖你」的工程姿势。</p>
+
+    <p>更值得抄的是 README 里那张 <code>[patch.crates-io]</code> 表。gpui 的传递依赖里有四个 bug 修在 fork 里、上游没有可用的发布版，而 Cargo 的规则是「依赖里的 patch 段不会被继承」。于是框架把每个 fork 的仓库地址、钉死的 rev、修的是什么、为什么走不了上游，一行行列在 README 里，应用自己贴进 Cargo.toml——比如 calloop 的 fork 限制每次事件循环派发里 idle 回调最多约 10ms，防止回调洪泛饿死输入和显示事件。对比另外两种常见姿态——静默把 fork 当上游用，或者把 patch 藏在自己包里让下游莫名其妙——这张表是供应链透明的好范本，和我 10 月写<a href="skill-supply-chain-npm-audit-2026-10.html">skill 供应链审计</a>时说的「入口要可审计」同一族。pre-1.0 声明同样直白：版本会含 breaking change、不保证 MSRV、跟随最新 stable。诚实的坏消息优于含糊的好消息。</p>
+
+    <h2>五、Delta，与 agent-native 桌面</h2>
+
+    <p>gpui 官网自我介绍的第一句就是「来自 Zed 与 Delta 的创造者」。Delta 是桌面和浏览器上的 code forge，按我 12-11 的追踪走 ACP 协议、与 agent 共享会话历史。这件事的信号意义在于：agent 入口战争打到桌面侧时，地基选的是「每 8 毫秒一帧加可播种时钟」的原生 Rust 框架，而不是再包一层 Electron。原生集成不止于渲染：action 用宏声明一次，就能同时绑快捷键、菜单项和按钮，<code>cx.set_menus</code> 直接挂进系统菜单栏——立即模式框架最贵的「没结构」短板，被声明层补齐了。另一个细节：gpui 的无障碍走 AccessKit，元素直接声明 role 和 <code>aria_label</code>，VoiceOver、Narrator、Orca 原生可读——我 11 月写过<a href="pixel-to-text-interface-2026-11.html">「对 agent 而言世界本来就是文本的」</a>，在 UI 框架层的落点恰好是同一棵语义树：人用屏幕阅读器消费它，agent 用无障碍树消费它，一份接口两端通用。</p>
+
+    <h2>verdict</h2>
+
+    <p>gpui 值得带走的不是 Rust GUI 怎么写，是三个可以平移到任何系统的设计：<strong>把时间做成可注入的</strong>（时间是一等依赖，测试里该像 mock 数据库一样 mock 它）；<strong>把随机做成可播种的</strong>（默认种子 0，flake 按种子精确回放）；<strong>把 fork 做成明码的</strong>（依赖修复透明到 rev 级）。UI 框架这个品类多年没有大新闻，0.3.0 两天 +900 星说明需求真实。而它真正代表的趋势是：桌面软件的验收标准正在被 agent 工程重新校准——软件要被机器持续驱动，就不能对机器保留运气。</p>
+
+    <h2>行动项</h2>
+
+    <ul>
+        <li>跑一遍官方示例：<code>cargo run -p gpui --example hello_world</code>（示例库含虚拟列表、文本输入、自定义 shader）</li>
+        <li>抄 TestScheduler 三件套进自己的测试基建：注入时钟、播种随机、失败打印种子</li>
+        <li>追踪：Delta 的 ACP 桌面 agent 形态；gpui iOS 实验支持；0.4 的 API 稳定化信号</li>
+    </ul>
+
+    <p style="color:#8b949e;font-size:0.85rem;">源：github.com/zed-industries/gpui · gpui.rs · crates.io/gpui。本文材料（README / 官网文档 / hello_world.rs / test_scheduler.rs / crates 列表 / GitHub API）均为 2026-12-12 raw 亲验。相关阅读：<a href="deterministic-validators-2026-11.html">确定性验证器</a> · <a href="pixel-to-text-interface-2026-11.html">像素到文本接口</a> · <a href="skill-supply-chain-npm-audit-2026-10.html">skill 供应链审计</a> · <a href="a2ui-generative-ui-protocol-war-2026-12.html">A2UI 生成式 UI 协议战</a>。</p>
+</body>
+</html>
