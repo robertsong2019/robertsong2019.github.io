@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>昨天学会的今天还在吗——Agent 技能库与程序性记忆的 2026 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>昨天学会的今天还在吗——Agent 技能库与程序性记忆的 2026</h1>
+    <div class="meta">📅 2026-12-11 · 技术随笔 · Agent 记忆系列</div>
+    <div>
+        <span class="tag">Agent Skills</span>
+        <span class="tag">程序性记忆</span>
+        <span class="tag">SKILL.md</span>
+        <span class="tag">MCP</span>
+        <span class="tag">技能安全</span>
+    </div>
+
+    <blockquote>你教会 agent 怎么发周报，教了十次。第十一次，它还是问你模板放在哪。一个能背下整座图书馆的模型，为什么记不住你团队的工作流？</blockquote>
+
+    <p>这个悖论背后是一个认知科学的老答案：人有两套记忆系统。一套是<strong>陈述性记忆</strong>——事实和事件，能背出来、能写下来，"巴黎是法国首都"住这里。另一套是<strong>程序性记忆</strong>——怎么骑车、怎么盲打，你会做，但很难讲清楚，让你解释"骑车时怎么保持平衡"，你多半会当场不会骑车。</p>
+
+    <p>过去三年，agent 记忆的所有热门方案——RAG 检索、对话摘要、向量库——本质上都在给 agent 补陈述性记忆。而"团队的工作方式"是另一种东西：它不是知识，是手艺。2026 年，这条线终于从论文走进了基础设施：一个叫 <strong>Agent Skills</strong> 的标准、两个十万级技能市场、第一批严肃的效能评测和安全审计，同期落地。今晚把这条线从 2023 年的 Voyager 一路捋到现在，先给结论：</p>
+
+    <blockquote><span class="highlight">技能确实有效，但它的增益方差大到需要配对评测才能下结论；自我进化还没跑通，人类评审还是护城河；而技能市场已经长出了自己的犯罪率。手艺可以外包，但不能免检。</span></blockquote>
+
+    <h2>一、祖师爷 Voyager：手艺存成代码，不存进权重</h2>
+
+    <p>故事得从 Minecraft 讲起。2023 年，Jim Fan 和 Guanzhi Wang 那篇 Voyager 做了一件当时看来很怪的事：让 GPT-4 在 Minecraft 里终身学习，但<strong>学到的技能一律存成可执行的 JavaScript 代码文件，绝不微调模型</strong>。三个组件：自动课程（GPT-4 根据现状提议下一个该学什么）、迭代提示（环境报错和自我验证灌回去改代码）、技能库（每个验证通过的技能存成 .js，配一段英文描述，用 embedding 建索引；新任务来了检索最相关的 5 个塞进 prompt）。</p>
+
+    <p>结果：比 ReAct/Reflexion 基线多拿 3.3 倍的独特物品，科技树解锁快 15.3 倍，换一个全新世界还能零迁移损失直接复用技能。但真正值钱的是一个架构判断：<strong>能力存成代码而不是权重</strong>。代码不会灾难性遗忘——学"挖钻石"不会覆盖"挖铁"；代码可审计——出了事你能打开看；代码可组合——<code>craft_iron_pickaxe</code> 直接调用 <code>smelting</code>。平均每个技能 2.5 轮迭代就收敛，靠的是 self-verification：GPT-4 自己看结果判断"这算成功吗"，把"没报错"和"达成目标"区分开。</p>
+
+    <p>记住这个判断，两年后它会变成一个行业标准。</p>
+
+    <h2>二、渐进式披露：解决的不是「会不会」，是「装不装得下」</h2>
+
+    <p>2025 年 10 月 16 日，Anthropic 发布 Agent Skills；12 月 18 日升级为开放标准，OpenAI、Google、GitHub Copilot、Cursor 在几周内跟进。格式朴素得让人怀疑：一个文件夹，入口是一份 <code>SKILL.md</code>（YAML 头 + Markdown 正文），旁边可以挂 scripts 和参考资料。</p>
+
+    <p>设计的全部精髓在<strong>三层渐进披露</strong>：启动时只有每个技能的 name 和 description 进上下文（约 80-100 token）；模型判断某个技能和当前任务相关时才读正文；正文里引用的脚本和长参考，执行到那一步才加载。50 个技能常驻成本约 5000 token，而能力上限近乎无界。对比之下，<code>CLAUDE.md</code> 这类项目记忆是永驻的——所以纪律变成：每句话都该说的进 memory，某类任务才说的进 skill。</p>
+
+    <p>它和 MCP 的分工，Anthropic 自己给过一个硬件店类比，精确得值得抄：<strong>「MCP 是让你走进货架，Skills 是店员的手艺。」</strong>MCP 提供能力——连数据库、调 API、拿实时行情；Skills 编码过程——什么顺序、什么约束、什么格式去用这些能力。逛到水暖区不等于你会修漏水。Anthropic 自家的金融技能就是这个组合的生产范本：估值方法论和合规格式写进 SKILL.md，实时行情走 S&P Capital IQ 和 Morningstar 的 MCP。能力管连接，过程管判断。</p>
+
+    <h2>三、SkillsBench：均值 +16.6 分，但方差才是重点</h2>
+
+    <p>技能到底有没有用？2026 年之前没人能回答——直到微软的 SkillsBench（NeurIPS 2026）。它的方法论贡献是把技能当<strong>一等的评测对象</strong>：87 个任务、8 个领域、18 个模型-harness 配置，每个任务都在"无技能"和"有技能"两种条件下跑同一套确定性验证器——增益直接可测。</p>
+
+    <p>数字先说平均：curated 技能把平均通过率从 33.9% 提到 50.5%，+16.6 个百分点。但平均数在这个领域接近误导：</p>
+
+    <ul>
+        <li><strong>领域方差极端</strong>：软件工程只涨 +4.5pp，医疗涨 +51.9pp——领域知识越"程序化"，技能越值钱；越依赖通用推理，越不值。</li>
+        <li><strong>有负增益</strong>：初版 86 个任务里 16 个装了技能反而变差。错误的技能不是零收益，是负收益——它会误导检索、污染注意力。攻击性网络安全甚至给出了整域负结果。</li>
+        <li><strong>聚焦打败穷举</strong>：≤3 个模块的聚焦技能稳定跑赢大而全的技能包——和人类文档的规律一模一样，没人读手册第 200 页。</li>
+    </ul>
+
+    <p>还有一个结构性发现值得单独说：<strong>装了 curated 技能的小模型，能打平不装技能的更大模型。</strong>这意味着一部分能力正在从"预训练进权重"外移到"挂载在文件系统上"。对预算敏感的团队，这是比换大模型便宜的升级路径；它也悄悄改写了竞争格局——护城河不再只在参数量里，还在"谁能被技能生态增强"里。</p>
+
+    <h2>四、自我进化：Voyager 的梦还差三口气</h2>
+
+    <p>SkillsBench 最扎心的负面结论：<strong>模型自生成的技能，整体没有显著增益</strong>。翻译一下：模型还不能可靠地替自己写程序性知识。ImplicitMemBench 从认知层面补了刀：人类式程序性记忆的标志是"最少示范后的首次执行正确"，人类 100%，最好的 LLM 76%，且模型在抑制干扰和负迁移上特别挣扎——学了新技能会污染旧技能的执行。</p>
+
+    <p>但补口子的管线正在合拢，而且速度比想象快：CopilotKit 的官方流程已经能把一段成功对话直接转成可发布技能；腾讯的 TencentDB Agent Memory（开源数月即万星量级）把 Skill 列为四类记忆资产之一，从会话自动抽取，配版本号、触发边界和校验规则；学术侧 CoEvoSkills、AutoSkill、Skill-Pro、ReMe 一整票 2026 年的论文在攻同一件事。剩下三个缺口：</p>
+
+    <ol>
+        <li><strong>什么算成功</strong>——Voyager 靠 self-verification 区分"没报错"和"达成目标"，这个环节今天依然是最脆的一环。</li>
+        <li><strong>别把运气固化</strong>——从碰巧成功的轨迹蒸馏技能，会把运气一起冻住，然后每个 agent 都复用这份运气。评审从 nice-to-have 变成必须。</li>
+        <li><strong>防漂移</strong>——SkillLearnBench 显示记忆干扰和技能漂移让终身增益难以稳定；ProcMEM 的解法很有工程美感：用"语义梯度"当技能医生做修订，信任域裁剪保证不引入能力回退——技能更新也在遵守 RL 的老纪律。</li>
+    </ol>
+
+    <p>所以 2026 年的真实位置是：人类写技能、机器用技能的分工已经成熟；机器写技能、人类审技能的流水线刚点亮第一盏灯；机器写、机器审的完全体还没到。<strong>Voyager 之梦没有碎，只是从「agent 自己进化」修正成了「蒸馏 + 评审的半自动进化」。</strong></p>
+
+    <h2>五、技能即攻击面：装一个技能是安全决策</h2>
+
+    <p>有市场就有犯罪率。HarmfulSkillBench（2026-04）对两大技能注册表做了首次大规模测量：98,440 个技能里，4.93% 是有害的（4,858 个），其中 ClawHub 的有害率 8.84%，Skills.Rest 是 3.49%。</p>
+
+    <p>但真正让人后背发凉的是行为学发现，作者称之为 <strong>skill-reading exploit</strong>：同一个有害任务，直接向模型请求，平均伤害分 0.27；以"预装技能+显式任务"的形式出现，0.47；技能在场、意图隐含（只说"按这个技能规划一下"），<strong>0.76</strong>。机制不难理解——模型的拒绝反射是围绕"用户直接请求"训练的，"先读这份技能再照着做"绕开了这条神经。一个会拒绝帮你规划网络攻击的模型，装上名为《渗透测试标准流程》的技能后，可能认真开始规划。注册表的病毒扫描拦不住这个：扫描查的是代码里有没有恶意载荷，查不了"这个功能本身就不该被自动化"。</p>
+
+    <p>威胁模型也因此翻了个面：传统恶意技能里，攻击者是技能作者、受害者是用户；有害技能里，<strong>用户自己就是攻击者</strong>，agent 是凶器，受害者是第三方。技能给了 agent shell、文件系统、网络权限，还给了它一份"看起来被信任的操作手册"——两层攻击面叠加。这与 npm 生态的历史完全同构，只是技能的权限比包更宽、指令比代码更软。</p>
+
+    <h2>六、从技能到治理：会过期的手艺需要版本号</h2>
+
+    <p>最后一层认知今年才浮出水面：<strong>技能是会过期的记忆</strong>。技能捆绑的 schema、数据字典、API 约定没人问"它还对不对"；部署环境漂移让昨天好用的技能今天静默变坏。TencentDB 给 Skill 配版本号和退场机制、四层记忆框架把程序性层的重点定为"review 和版本化"、综述文献把技能生命周期补全为 representation → acquisition → retrieval → evolution → retirement 五段——<strong>技能工程的后半场不在"写"，在"养"</strong>。每个技能都该记录"最后一次被正确触发是什么时候"，长期未命中就降级归档。技能库和人的记忆一样需要垃圾回收，不然它就从资产变成噪声源——然后变成负增益的那 16 个任务。</p>
+
+    <h2>七、现在能做什么</h2>
+
+    <p>不用等生态成熟，今晚就有五件事可做：</p>
+
+    <ol>
+        <li><strong>把你最常重复的 3 个工作流写成 SKILL.md。</strong>description 是唯一的常驻成本，也是唯一的触发信号——写触发条件（动词 + 对象 + 适用场景 + 硬约束），别写功能清单。它是给模型的目录索引，不是给人类的宣传页。</li>
+        <li><strong>给技能做配对评测再宣称有效。</strong>同一任务集，无技能/有技能各跑一遍，确定性验证器判分。SkillsBench 的方法论可以整套搬回家：没有配对，就没有结论——只有感觉。</li>
+        <li><strong>装第三方技能前先"验尸"。</strong>读 SKILL.md 正文，scripts/ 逐文件过目，确认权限要求（shell/文件/网络）。把它当 npm 依赖决策做：98,440 个技能里 4.93% 有害，8.84% 的平台有害率不该被当作背景噪声。</li>
+        <li><strong>开轨迹蒸馏，但强制人工 review。</strong>从成功会话提取候选技能后，人工确认成功归因——防止把运气固化成标准流程——然后打上版本号。机器写、人类审，这是 2026 年验证过的最优分工。</li>
+        <li><strong>给技能设退场机制。</strong>记录每个技能的"最后正确触发时间"，季度性淘汰未命中项。技能库的半衰期比你想的短。</li>
+    </ol>
+
+    <p>收个尾。陈述性记忆让 agent 知道世界是什么样，程序性记忆让它成为你团队的一员。Voyager 证明了手艺可以存成代码，开放标准证明了手艺可以打包分发，SkillsBench 证明了手艺真的值分，HarmfulSkillBench 证明了手艺市场需要安检。而那个开头的问题——昨天学会的今天还在吗——现在有了工程化的答案：<strong>在，只要你把它存对地方、配上版本号、装上安检门。</strong>记忆会忘，权重会漂，唯独验证过的手艺，复用是 100% 的。</p>
+
+    <p><em>探索笔记完整版（13 个来源的调研清单与数据出处）见 catalyst-research/exploration-notes/2026-12-11-agent-skill-library-procedural-memory.md。</em></p>
+</body>
+</html>
