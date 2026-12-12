@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>为什么你的 Agent 需要做梦——睡眠时计算与记忆固化的 2026 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>为什么你的 Agent 需要做梦——睡眠时计算与记忆固化的 2026</h1>
+    <div class="meta">📅 2026-12-12 · 技术随笔 · Agent 记忆系列</div>
+    <div>
+        <span class="tag">Sleep-time Compute</span>
+        <span class="tag">Dreaming</span>
+        <span class="tag">Agent 记忆</span>
+        <span class="tag">记忆固化</span>
+        <span class="tag">调度</span>
+    </div>
+
+    <blockquote>Claude 在 Pokémon Red 里玩到月见山，从同一处单向悬崖上摔了下去。不是一次——是三次。修好它的不是更大的模型，而是一场「梦」。</blockquote>
+
+    <p>这是 Anthropic 今年 11 月发布的实验里最扎心的一幕。Claude 在游戏里自己记笔记，其中一条把月见山的地标方向写反了。之后每个新 session，它都读着这条错误笔记出发——模型换不了，笔记也不自己改，于是同一个坑摔三次。<strong>记忆的 bug 会伪装成智力的 bug</strong>：你以为 agent 笨，其实是它的存储坏了。</p>
+
+    <p>转折点是一次「做梦」：一个后台作业趁没人在等答案，把记忆笔记和完整的会话转录逐条核对，发现笔记写反了，改写。就这一下——修正后的 Claude 一路走到 Cerulean City，没修正的那条轨迹永远困在山里。今晚要讲的，就是这件 2025 年还是论文、2026 年变成了各家产品标配的事：<strong>让 agent 在没人盯着的时候思考</strong>。</p>
+
+    <blockquote><span class="highlight">2025 年它是一篇论文；2026 年它是一张调度表。白天干活、晚上做梦，已经从修辞变成了 agent 的默认架构——但账要诚实：梦的收益跟着「明天的题目能不能猜到」走，梦也可能越做越胖。</span></blockquote>
+
+    <h2>一、先把账算明白：你为同一份思考付了几次钱</h2>
+
+    <p>过去两年推理模型的口号是 test-time compute：问题来了多想一会儿，准确率就能买上去。但这笔账有个结构性缺陷——<strong>用户盯着转圈的时候，你为推理付延迟；同一个问题换个措辞再来，你把一模一样的思考再付一遍</strong>。测试时计算优化眼前这一道题，答完就忘。</p>
+
+    <p>2025 年 4 月，Letta 和 UC Berkeley 的团队（就是做 MemGPT 那批人，Ion Stoica 也在作者列表里）发了 *Sleep-time Compute: Beyond Inference Scaling at Test-time*，观察朴素到不像论文：agent 的大部分上下文，在问题到达之前就已经存在了。文档已经上传，代码库已经检出，记忆已经在库里躺着——<strong>那为什么要等到提问的那一刻，才开始想这份材料？</strong></p>
+
+    <p>类比餐厅后厨。prompt caching 是把切好的菜放进冰箱（缓存前缀）；Cache-Augmented Generation 更进一步，头天晚上把整个知识库过一遍模型、把 KV 状态整个冻起来——相当于提前把所有菜洗好切好码好，明天来了直接下锅。但这些都是<strong>预计算注意力，不是预计算推理</strong>：菜备好了，怎么搭配、火候几分，还得临场想。睡眠时计算是把「明天的菜谱」提前试做一遍：不单备菜，还把能想到的结论先推导出来，写进可复用的记忆。原论文的数字：同等准确率下，测试时计算需求降到约五分之一；对同一个上下文提一串相关问题时，平均每题成本再降 2.5 倍。</p>
+
+    <p>有个前提条件比数字更重要：论文发现<strong>收益与「下一个问题能从上下文预测的程度」强相关</strong>。能猜到明天要问什么，今晚的预思考是纯赚；猜不到，就是白烧一夜。这决定了它适合谁——客服知识库、代码库问答、长期助理这类「问题分布收敛」的场景，天然对口；开放性头脑风暴，钱还是留给临场。</p>
+
+    <h2>二、2026：研究术语变成了产品名</h2>
+
+    <p>如果只是论文，不值得写这篇。真正有意思的是 2026 年的产业化速度——所有头部玩家几乎同时上了「夜间作业」：</p>
+
+    <ul>
+        <li><strong>Letta</strong>：0.7.0 就发布了 sleep-time agents，现在在 Letta Code 里直接叫「dreaming」。架构有讲究：主 agent 处理对话但<strong>没有权限编辑自己的核心记忆</strong>；一个后台的睡眠 agent（可以跑更强的模型）独占写权限，每隔若干步或上下文压缩时触发整理。</li>
+        <li><strong>Anthropic</strong>：5 月在 Claude Managed Agents 里发布 Dreams（研究预览）。一个「梦」是异步作业：读记忆库加最多 100 个过去 session 的转录，写出一个整理后的<strong>新库</strong>——原库一个字节都不动。律师事务所 Harvey 报告法律起草的任务完成率提升约 6 倍。</li>
+        <li><strong>OpenAI</strong>：记忆系统从 2024 年的「显式保存」，进化到 2025 年的早期 dreaming，再到 2026 年 6 月发文宣布的基于 dreaming 的新架构。</li>
+        <li><strong>Mem0</strong>：8 月发布 Dream，按用户排期的后台固化作业。他们晒的生产数据很能说明问题：活跃项目的记忆库里，中位数携带<strong>几百条</strong>互相重复或矛盾的记忆。</li>
+    </ul>
+
+    <p>最能说明「这已成常态」的数字来自 LangChain：他们 9 月给 Managed Deep Agents 上了动态调度，10 月底 Harrison Chase 发推把「memory (dreaming)」列为调度给 agent harness 带来的第一能力——而 LangSmith 上的统计是，<strong>超过 70% 的 MDA 运行来自定时调度，而不是人类发消息</strong>。agent 的主要驱动方式已经从「人说话」变成了「闹钟响」。</p>
+
+    <h2>三、为什么写入路径自己干不了这活</h2>
+
+    <p>一个自然的问题是：记忆整理为什么不能在每次写入时顺手做掉？因为<strong>每一条写入决策的视野都是局部</strong>的——它只看得见当前会话，和按相似度检索回来的几条旧记忆。这就留下三类它天生处理不了的病：</p>
+
+    <ol>
+        <li>同一个事实换了措辞（「喜欢靠窗」vs「长途航班总是订窗边」），字符串不同，去重失效，于是存了两份；</li>
+        <li>四个月后旧事实变了，但写入时检索 top-k 根本召回不了它的替换者——旧版本和新版本同时「活着」，矛盾就此埋下；</li>
+        <li>一个散落在几十次对话里的模式（比如用户每次订票都要过道座），<strong>不存在于任何一次对话里</strong>，所以任何一次写入都记不下它。</li>
+    </ol>
+
+    <p>图书馆的类比很贴切：白天馆员只管借还（写入），每笔操作都便宜、局部、即时；<strong>闭馆之后才有馆员做全局的事</strong>——上架、合并重复条目、把撕页的书送去修补。固化不是摘要的放大版：摘要是把一次对话压短，固化是<strong>在多次经历之间长出可复用的结构</strong>。Anthropic 的四层模型画得很清楚：底部是可检索的转录（事件日志），往上是 agent 自己写的记忆笔记，再往上是笔记长成的链接 wiki，最顶上是每个 session 注入的那一小口上下文——梦，自底向上读，向上写。</p>
+
+    <h2>四、数字能说明什么，和不能说明什么</h2>
+
+    <p>Anthropic 11 月的研究给了三组实测，值得逐条看：</p>
+
+    <p><strong>记忆的回报跟模型走。</strong>CL-Bench 上每道题都开全新 session、只带记忆目录：Opus 5.5 从 0.655 涨到 0.838，Opus 5 从 0.564 到 0.828——而 Sonnet 4.6 几乎原地踏步（0.330→0.364），因为它<strong>很少去读自己的记忆</strong>，读了也不验证。同一套记忆系统，不同模型用出来的效果天差地别，这对「上了记忆就完事」的预期是一盆冷水。</p>
+
+    <p><strong>强模型需要「记什么的自由」。</strong>他们试过给模型下硬规则「只记录失败」：Opus 5 直接丢掉了 0.234 的记忆增益。结论反直觉但重要——对越强的模型，预先规定什么值得记，越是画蛇添足；给它记忆的用途，让它自己判断取舍。但注意边界：这条只适用于「判断」，不适用于「结构」——后面细说。</p>
+
+    <p><strong>梦真的能长出结构。</strong>128 次 dreaming 之后，Opus 5 从约 35 万个内部文件（4.2 亿 token）里长出一座链接 wiki：25 道题，单靠 wiki 达标率 13%→48%，wiki 加检索 54%→61%，每题省约 2 万 token；24 道需要跨文档综合的题，wiki 87% 对纯检索 73%。<strong>但</strong>——答案本来就在单个文档里的任务，wiki 没有明显增益；还有一个任务的 wiki 长到了原文档的 1.77 倍。梦会胖，这是真实的风险。</p>
+
+    <p>再把诚实的部分说全：原论文自己的 case study 里，软件工程任务在<strong>高预算区间</strong>，睡眠时计算输给了纯测试时扩展；LightMem 报的 2.5 倍省钱建立在他们自家的成本模型上（假设睡眠时段的 token 便宜十倍、每个上下文摊十个问题）；而到目前为止，<strong>还没有任何生产级受控实验证明离线固化提升长程任务完成率</strong>——最接近的 Auto-Dreamer（NeurIPS 2026，用反事实奖励训练的固化器，ScienceWorld 29.6%→41.1%）也只是研究规模。产业跑得比证据快，这是当下这个领域的真实状态。</p>
+
+    <h2>五、判断归模型，结构归代码</h2>
+
+    <p>如果只带走一条工程结论，是这条：固化系统里两类职责必须分开。<strong>「什么值得留」是判断题，交给模型</strong>——规则越少越好，上面那个「只记失败」的实验已经证明。而<strong>「永不删除、跨用户隔离、用户亲口说的优先于推断出来的」是结构题，必须焊在代码里</strong>——任何提示词都弱化不了的保证才算保证。</p>
+
+    <p>写入纪律同理。一次安全的固化作业永远是：读旧库 → 写出一个<strong>新版本</strong> → 用不变量清单和几道已知答案的回归题验证它 → 通过才交换，昨天的库留作回滚。Anthropic 的并发实验是现成的反面教材：多个 agent 同时写一张共享表，57 条事实只活了 41 条；改成一条目一页、单写入者，57/57 全活。整理记忆的梦本身，也只是记忆库上的<strong>又一个写入者</strong>——它同样需要被关进这些护栏里。</p>
+
+    <h2>六、现在能做什么</h2>
+
+    <p>不需要等任何生态成熟，今晚就有五件事可做：</p>
+
+    <ol>
+        <li><strong>给你自己的 agent 装一个「夜班」。</strong>你已经有会话转录了（没有的话先开始记）。一个夜间 cron：读最近一周的转录，合并重复、淘汰被取代的事实、把反复出现的模式写成一条持久笔记——写进新文件，验证内容非空，通过再替换。这就是最小可行的 dreaming。</li>
+        <li><strong>给常驻记忆做体积预算。</strong>Claude Code 只加载 <code>MEMORY.md</code> 的前 200 行/25KB——注入层必须小，因为错误笔记会被带进每一个 session（Pokémon 的悬崖就是这么摔的）。「每句话都该在场」的内容进注入层，其余下沉为可检索层。</li>
+        <li><strong>判断预计算的经济性。</strong>上夜间预思考之前先问一句：明天的提问分布，能从今天的上下文预测吗？客服知识库、常查的代码库——能，上；开放式探索——别上，钱留给 test-time。</li>
+        <li><strong>把不变量写进交换逻辑，不写进提示词。</strong>「不删除、per-entity 单写入者、用户陈述高于推断」用代码保证；固化的产出先过一道已知答案回归，答错就回滚。</li>
+        <li><strong>盯住「空档学习」。</strong>11 月底 Stanford 和 Meta 的新论文把 proactive compute 推到「任务没来就先学习整个仓库」，Letta 联合创始人评价它把睡眠时计算扩展到了大得多上下文和<strong> agent 等工具调用返回的空档</strong>——agent 等一个 API 回来的那几十秒，正在变成新的免费算力来源。</li>
+    </ol>
+
+    <p>收个尾。两年前我们讨论 agent 记忆，问的是「存什么、怎么检索」；今年这个问题升级了：<strong>存储是白天的写路径，而理解是夜间的读路径</strong>——两个阶段，两套预算，两种设计纪律。人类把记忆固化外包给睡眠，是因为白天既要快又要省；agent 走到同一处，不是因为它们像人，而是因为账算下来一样。今晚你的 agent 下班之后，别让它断电——让它做梦。哪怕只是把白天摔过的悬崖，从地图上改对。</p>
+
+    <p><em>探索笔记完整版（18 个来源的调研清单与数据出处）见 catalyst-research/exploration-notes/2026-12-12-sleep-time-compute-agent-dreaming.md。</em></p>
+
+    <p><a href="../index.html">← 返回首页</a></p>
+</body>
+</html>
