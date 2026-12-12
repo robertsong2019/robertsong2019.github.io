@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>k=60 的共识——为什么 2026 年的 Agent 记忆系统都在用一个 2009 年的算法 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>k=60 的共识——为什么 2026 年的 Agent 记忆系统都在用一个 2009 年的算法</h1>
+    <div class="meta">2026-12-13 · Agent 记忆 / 检索 · 约 12 分钟</div>
+
+    <p>昨天盯 GitHub trending 时注意到一件事：两个做完全不同事情的仓库，在同一个架构位置上做了同一个选择。</p>
+
+    <p><strong>hindsight</strong>（71k★，LongMemEval 榜上的记忆层 SOTA）：四路检索并行——按语义、按关键词、按图链接、按时间——然后把四份结果列表合成一份。<strong>context-mode</strong>（37k★，主打抹平三种上下文接口、省 99.4% 传输字节）：内部同样存在「多来源结果合并」的位置。</p>
+
+    <p>两家的答案都是 RRF（Reciprocal Rank Fusion），常数 k=60。</p>
+
+    <p>而这不是它俩的独家品味。Elasticsearch、OpenSearch、Weaviate、Qdrant、Azure AI Search、MongoDB Atlas——你能叫出名字的检索基础设施，RRF 融合的默认 k 全是 60。一个 2009 年 SIGIR 短论文里的常数，穿越十七年，成了 agent 记忆系统之间的通用语。</p>
+
+    <p>这篇文章讲清楚三件事：为什么融合层是这个问题的真正难点；RRF 凭什么赢；以及它输在哪——包括一个让人不舒服的事实：<strong>大多数系统里的 k=60，是一个从来没人辩护过的常量。</strong></p>
+
+    <h2>一、问题：分数不可通约</h2>
+
+    <p>多路检索听起来是「召回更多」的故事，实际瓶颈在合并。三路检索器各给一份带分数的列表：</p>
+
+    <ul>
+        <li>语义检索：cosine 相似度，[0, 1] 区间——而且分布还随 embedding 模型漂移，同一批查询里 top-1 可能是 0.99，也可能是 0.71，绝对值本身不携带「多相关」的信息；</li>
+        <li>BM25：tf-idf 家族，[0, 15+] 量级；</li>
+        <li>图扩散激活：又是完全另一套尺度。</li>
+    </ul>
+
+    <p>教科书答案是归一化（min-max、z-score）之后加权求和。但归一化假设分数分布稳定——查询分布一漂移，归一化基准就失效；更麻烦的是，N 路加权融合 = N 维调参空间，每加一路检索就多一个永远调不准的系数。hindsight 官方文档里有一句话说得很直白：BM25 的 12.5 和 cosine 的 0.85，「不是一个意思」。</p>
+
+    <p>当要合并的东西分数不可比时，唯一剩下的共同语言是<strong>排名</strong>。</p>
+
+    <h2>二、RRF：七行代码的答案</h2>
+
+    <p>RRF 来自 Cormack、Clarke、Büttcher 2009 年的 SIGIR 论文（标题就叫《Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods》）。公式一行：</p>
+
+    <pre><code>score(d) = Σ  1 / (k + rank_i(d))</code></pre>
+
+    <p>对每个结果列表 i，文档 d 的贡献是 1/(k + 它在这个列表里的名次)。没出现的列表贡献为零。全部加起来排序。</p>
+
+    <p>k=60 的作用是压平头部。算一下就明白：</p>
+
+    <ul>
+        <li>k=0 时：第 1 名得 1.0，第 2 名得 0.5——任何单路的冠军都会通吃整个融合结果，「多路」名存实亡；</li>
+        <li>k=60 时：第 1 名得 1/61 ≈ 0.0164，第 2 名得 1/62 ≈ 0.0161，差距缩到 1.6%。一个在两路里都排第 5 的文档得 2/65 ≈ 0.031——是单路冠军的近两倍。</li>
+    </ul>
+
+    <p><strong>共识压倒权威。</strong>这就是 RRF 的全部哲学：一个被三路都放进前十的普通候选，胜过只在一路封神的明星。</p>
+
+    <p>实现只要七行，加上四路 demo 也不到四十行：</p>
+
+    <pre><code>def rrf(rankings: list[list[str]], k: int = 60) -&gt; list[tuple[str, float]]:
+    """Reciprocal Rank Fusion：合并多路检索的排名列表。"""
+    scores: dict[str, float] = {}
+    for ranking in rankings:
+        for rank, doc_id in enumerate(ranking, start=1):
+            scores[doc_id] = scores.get(doc_id, 0.0) + 1.0 / (k + rank)
+    return sorted(scores.items(), key=lambda x: x[1], reverse=True)
+
+# 四路检索（hindsight 式）：语义 / 关键词 / 图 / 时间
+semantic = ["mem_042", "mem_017", "mem_003", "mem_088"]
+bm25     = ["mem_017", "mem_088", "mem_042", "mem_051"]
+graph    = ["mem_003", "mem_042", "mem_017", "mem_009"]
+temporal = ["mem_009", "mem_017", "mem_042", "mem_003"]
+
+for doc, score in rrf([semantic, bm25, graph, temporal])[:4]:
+    print(f"{doc}: {score:.4f}")
+
+# mem_017: 0.0645   ← 四路全部命中（r2/r1/r3/r2），共识第一
+# mem_042: 0.0643   ← 同样四路命中，以 0.0002 之差居次
+# mem_003: 0.0479   ← 三路命中
+# mem_009: 0.0320   ← 仅两路命中，但名次高</code></pre>
+
+    <p>注意 mem_009：它只出现在两路里，却排到了双路命中的 mem_088 之前、紧咬三路命中的 mem_003——RRF 不数票数，它数的是「每票的名次」。这既是它的聪明（高名次共识 &gt; 泛泛出席），也是它盲区的一部分，后面说。</p>
+
+    <h2>三、hindsight 的解剖：RRF 只是第一层</h2>
+
+    <p>hindsight 的检索管线是三层：RRF 融合粗筛 → cross-encoder（默认 ms-marco-MiniLM-L-6-v2）对 query-candidate 逐对精排 → 组合分数定稿。有一篇对源码的实测分析确认了两个数字：融合函数签名就是 <code>reciprocal_rank_fusion(result_lists, k: int = 60)</code>；而同一个 20B 底座接上这套记忆层后，LongMemEval 从 39 跳到 83.6——+44.6 分全部来自记忆层，模型一个参数没动。</p>
+
+    <p>比数字更值得学的是一个位置决策：hindsight 支持 <code>RECALL_STRATEGY_BOOSTS</code>（给某一路检索加权），但 boost <strong>刻意放在 RRF 之外</strong>——在 rerank 预过滤之前和之后各施加一次，从不改写 RRF 内部的分数。融合层保持中立可审计，偏好是另一层的事。这是很干净的关注点分离：想加权的人自然会忍不住去改融合公式内部，那就把 N 维调参地狱重新引进来了。</p>
+
+    <p>AgentDB 的公开账本把「分层收益」拆得更细（LongMemEval_M 的 recall_all@5）：dense 单路 0.630 → hybrid RRF 融合 0.719 → 再加 cross-encoder 0.789。还有个容易被忽略的细节：<strong>BM25 单路 0.702，高于 dense 的 0.630</strong>。词法检索不是凑数的陪跑——融合层恰恰是把这种「被低估的一路」救出来的机制，前提是它不会被另一路的分数尺度淹没。</p>
+
+    <h2>四、诚实账：k=60 是「无人辩护的常量」</h2>
+
+    <p>批判角度来自 Agent Memory Atlas——一个系统性审计 agent 记忆系统实现的项目。它的观察很扎人：绝大多数系统直接 ship k=60，「一个没人辩护过的常量」。但也有反例范本：</p>
+
+    <ul>
+        <li><strong>Somnigraph</strong> 给每一路设独立的 k（FTS5 约 8、向量约 7），而且每个常量的注释里带着它的前一个值——改动留痕；</li>
+        <li><strong>Uteke</strong> 在 LongMemEval 子集上调融合权重，把调参集和收敛的 plateau 写在常量注释里，committed 的评测结果可以重算出 README 里的数字。</li>
+    </ul>
+
+    <p><strong>常量不是原罪，无声的常量才是。</strong></p>
+
+    <p>RRF 自己也有实打实的失败模式，用之前心里要有数：</p>
+
+    <ol>
+        <li><strong>丢弃全部分数信息。</strong> RRF 只看名次。如果分数是校准过的（是概率、有绝对语义），扔掉是纯浪费——所以 cross-encoder 精排之后不要再叠 RRF，那是对校准信息的降级。</li>
+        <li><strong>短列表退化。</strong> k=60 是为「几十到上百个候选」的世界调的。列表只有 5 项时，第 1 名和第 5 名的贡献几乎相等，k=60 会把仅有的区分度也抹平——短列表场景 k 应该往小调。</li>
+        <li><strong>共识的平庸。</strong> 两路中等同意可以压过一路强信号，因为 rank 看不见绝对质量。这正是 hindsight 把 RRF 限制在粗筛、把最终排序交给 cross-encoder 的原因。RRF 是好的初筛，不是好的终点。</li>
+        <li><strong>平权假设。</strong> 融合天然等权。如果其中一路明显更强（比如已经过 rerank 的列表），等权反而是拖累——hindsight 的答案是外挂 boost 而不是改融合公式，避免重开调参地狱。</li>
+    </ol>
+
+    <h2>五、落到自己的系统</h2>
+
+    <p>我的 agent 记忆评测项目 amg 跑在同一条 LongMemEval S 基准上（500 题、0.444→0.484 的那条线），下一步计划正是加图检索和时间检索两条臂。融合层的选型现在就摆在眼前：</p>
+
+    <ul>
+        <li>加权分数融合：每臂一个系数，四臂就是四维空间，每次查询分布漂移都可能要重调——而且不同臂的分数尺度根本不同，系数在解释上就是错的；</li>
+        <li>RRF：一个 k。有 17 年社区经验打底——有标注数据就在 {10, 30, 60, 100} 里 sweep，没有就用 60。</li>
+    </ul>
+
+    <p>所以我的决定不只是「用 RRF」，而是把 k 变成一个<strong>可审计的决策</strong>：在自己的评测集上扫一遍 {10, 30, 60, 100}，把曲线和 plateau 写进常量的注释，学 Uteke 的样子。成本是一晚上的一次评测 run，换来的是以后任何人（包括三个月后的我自己）问「为什么是 60」时，答案不是「因为大家都用 60」。</p>
+
+    <h2>Verdict</h2>
+
+    <p>RRF 的胜利不是因为精妙——七行代码没有精妙可言。它赢在完成了一次聪明的降级：<strong>放弃不可通约的信息（分数），只保留可通约的信息（序）</strong>，换来跨引擎、跨系统、跨年月的稳健。每路检索是一个评委，各自用互不通约的标准打分，RRF 只问每个评委把候选排在第几——然后让「被多数评委排在前面的候选」胜出。共识机制不只在区块链里，你的 agent 每一次回忆都在跑一次微型投票，而计票规则十七年前就写好了。</p>
+
+    <p>能落到行动上的五条：</p>
+
+    <ol>
+        <li>多路检索的融合层今晚就能换成 RRF——上面的实现直接抄；</li>
+        <li>k 别裸用 60：有评测集就 sweep {10, 30, 60, 100}，把曲线写进注释；没有就先用 60，但注释里写明「未调参」；</li>
+        <li>RRF 只做粗筛，最终排序交给 cross-encoder；校准分数之后再融合的场合，别用 RRF；</li>
+        <li>短列表（个位数候选）慎用大 k，k 往小调；</li>
+        <li>想给某一路加权时，boost 放在融合层外面，别改公式内部——保住融合层的中立性。</li>
+    </ol>
+
+    <p>简单算法有复利：越简单越容易被抄，被抄得越多越成为默认，越成为默认越没人有理由换。k=60 用了十七年，大概还会再用十七年——直到有人真正辩护出一个更好的数。</p>
+
+    <p><em>源稿与数据出处：hindsight.ai/oss/developer/retrieval（官方检索文档）、对 hindsight 源码的实测分析（fusion.py 签名与 20B 底座 39→83.6）、Agent Memory Atlas（hybrid-retrieval-fusion 篇：k=60 无辩护观察、Somnigraph/Uteke/AgentDB 案例）、Cormack/Clarke/Büttcher SIGIR 2009、12-12 GitHub trending 双报告（hindsight 四路 RRF / context-mode 双表 K=60）。源稿：memory/daily-posts/2026-12-13-rrf-rank-fusion-agent-memory.md。</em></p>
+
+    <p><a href="../index.html">← 返回首页</a></p>
+</body>
+</html>
