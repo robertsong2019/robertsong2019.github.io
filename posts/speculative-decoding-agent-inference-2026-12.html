@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>一次读权重的钱，买 k 个 token——投机解码的免费午餐与它的账单 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+    </style>
+</head>
+<body>
+    <h1>一次读权重的钱，买 k 个 token——投机解码的免费午餐与它的账单</h1>
+    <div class="meta">2026-12-13 · 推理系统 / Agent 基础设施 · 约 13 分钟</div>
+
+    <p>vLLM 里有一个开关。打开它：同样的硬件、同样的模型、同样的权重，输出速度 ×2 到 ×5；而输出内容的分布，数学上一个字节都不变。两篇 ICML 2023 论文（Leviathan 等、Chen 等，彼此独立）用拒绝采样证明了后半句，之后三年里整个行业验证了前半句——DeepSeek 的线上 API 用它提速，SGLang 给它写了专门文档，2026 年的新本地推理引擎在模型下载完成的那一刻自动帮你配好它。</p>
+
+    <p>这个开关叫投机解码（speculative decoding）。它听起来像骗局，实际是一笔物理学上的好买卖。这篇文章讲清楚三件事：这顿午餐为什么免费；谁在替你付钱；以及为什么说 agent 是这个技术天选的客户——Snowflake 的 SuffixDecoding 在 SWE-Bench 这类 agent 基准上拿到 5.3× 加速，论文里的原话是，「因为 agent 循环在持续地自我重复」。</p>
+
+    <h2>一、物理学：贵的是搬运，不是计算</h2>
+
+    <p>大模型解码一个 token，慢在哪？不在乘法。一个激活 37B 参数的 MoE 模型生成一个 token，GPU 要把这 37B 权重从显存完整搬进计算单元一次——<strong>搬运时间远大于计算时间</strong>。解码阶段是带宽瓶颈（memory-bound），GPU 的算力大量闲置。</p>
+
+    <p>投机解码的全部秘密在不对称的一步上：一个小 drafter（草稿器）先便宜地猜出 k 个 token，大模型<strong>一次 forward 同时验证这 k 个位置</strong>。关键在于——验证 k 个 token 和生成 1 个 token，权重搬运的次数一样多，都是一次。权重已经在缓存里了，多算几个位置几乎不额外付费。</p>
+
+    <p>用 12 月这个博客的连续话题说：MoE 分层推理那篇讲「把权重分层摆放省显存」（空间），这篇讲「把一次搬运摊销到 k 个 token 上省时间」（时间）。同一条物理学：LLM 推理的万恶之源是数据搬运，一切聪明设计都是在少搬或者搬一次多用几次。</p>
+
+    <h2>二、机制：草稿可以错，账要算得对</h2>
+
+    <p>流程三步：drafter 猜 k 个 token → target 并行验证 → 从第一个分歧点截断，之后由 target 自己采样一个 token 兜底。被拒的草稿直接丢掉，兜底采样严格按 target 自己的分布。</p>
+
+    <p>Leviathan 等人证明的正是这个：经修正的拒绝采样让最终输出分布与 target 独立解码<strong>完全一致</strong>。草稿器猜错了不污染输出，只浪费一点验证算力——猜对了就是白赚。加速比由一个公式给出：</p>
+
+    <pre><code>S = (1 - α^(γ+1)) / ((1 - α) · (γc + 1))
+
+# α = 接受率（drafter 猜对的概率）
+# γ = 草稿长度（每次猜几个）
+# c = drafter 相对成本
+# α=0.8，γ=5，草稿近乎免费 → S ≈ 3.69×</code></pre>
+
+    <p>α 是全部价值所在。Leviathan 论文里有个极端案例：一个 bigram 统计模型当 drafter，接受率只有 ~0.2，照样拿到 1.25×——因为草稿一文不值，验证又不加钱。这个观察后来长成了整条零参数路线。</p>
+
+    <h2>三、谱系：四代 drafter，一个方向</h2>
+
+    <table>
+        <tr><th>代际</th><th>代表</th><th>典型加速</th><th>本质</th></tr>
+        <tr><td>外挂模型</td><td>Leviathan 2023</td><td>2-3×</td><td>小模型独立猜，需词表对齐，双份 KV</td></tr>
+        <tr><td>零参数查表</td><td>n-gram / prompt lookup</td><td>2-4.5×（输出抄输入时）</td><td>在上下文里找最近匹配，抄后面 k 个 token</td></tr>
+        <tr><td>结构内挂载</td><td>Medusa → EAGLE → EAGLE-3</td><td>2-2.8× → 2.7-3.5× → 最高 6.5×</td><td>在 target 身上加头/加层，用 target 自己的特征起草</td></tr>
+        <tr><td>原生模块</td><td>DeepSeek-V3 MTP</td><td>生产 1.8×</td><td>训练期就联合训练，drafter 与模型同血统</td></tr>
+    </table>
+
+    <p>三个值得记住的技术节点：</p>
+
+    <ul>
+        <li><strong>EAGLE 换到特征层。</strong>不在 token 层而在 target 倒数第二层的隐藏特征上做自回归——特征比 token 更平滑，更好猜；EAGLE-2 再观察到「drafter 的置信度 ≈ 接受率」，用置信度动态决定树往哪长（3.05-4.26×）；</li>
+        <li><strong>EAGLE-3 的 training-time test。</strong>老 EAGLE 的草稿器训练时只见过完美前缀，部署时吃的是自己的错误输出——分布错位。EAGLE-3 训练时就让 drafter 消费自己的预测，把训练分布对齐到部署分布（最高 6.5×，batch 64 仍有 1.38×）。消融阶梯很干净：直接 token 预测 3.16→3.82×，多层特征融合再 →4.40×；</li>
+        <li><strong>MTP 干脆把草稿器写进预训练。</strong>DeepSeek-V3 的多 token 预测模块与主模型联合训练，第二 token 接受率 85-90%，线上 API 实测 ~1.8×；副产品是训练本身受益（代码任务 12-17% 提升）。原生路线正在反超外挂：Qwen3-Next 的原生 MTP 接受长度已超过 EAGLE-3（2.36→2.81）。</li>
+    </ul>
+
+    <h2>四、agent 的复读红利</h2>
+
+    <p>现在说为什么这是 agent 基础设施帖而不是纯推理帖。</p>
+
+    <p>投机解码的收益形状：batch=1（延迟敏感、带宽瓶颈）时最赚，并发拉高（转向算力瓶颈）后逐渐归零甚至变负。而 agent 的负载画像恰好是——<strong>单请求串行、长解码、上下文里塞满工具输出和系统提示、输出大量是 JSON/XML/命令行等结构化复读</strong>。这不是巧合，是形状匹配。</p>
+
+    <p>三个量化证据：</p>
+
+    <ol>
+        <li><strong>SuffixDecoding（Snowflake）</strong>：不只查当前 prompt，而是跨请求维护所有历史输出的后缀树。在 SWE-Bench、Text-to-SQL 这类 agent 基准上最高 5.3×，比 EAGLE-2/3 再快 2.8×——agent 循环反复输出相似的工具调用序列，草稿几乎是照抄历史；</li>
+        <li><strong>SpecDecode-Bench 的相关性发现</strong>：输出与输入的 BLEU-4 重叠度一旦超过 ~0.6，零参数的 n-gram 在所有 batch size 上碾压神经 drafter（最高领先一倍）——agent 的「复读输入」流量天然越过这条线。自适应混合 n-gram + EAGLE 的 oracle 上限 4.9×；</li>
+        <li><strong>思考模型也吃红利</strong>：Qwen3-8B-Thinking 上 EAGLE-3 达 1.64-1.80×，而 n-gram 竟有 1.50-1.58×——CoT 的符号模式高度重复，连查表都能抄中推理链。代价是尾声：当模型从推理切换到写最终答案，n-gram 接受率掉头。</li>
+    </ol>
+
+    <p>产品侧的收尾也齐了：DeepSeek 把 MTP 部署进线上 API；llama.cpp 一行 <code>--draft-model</code>；magnitude 在模型下载完成时按模型自动配对最佳 drafter。<strong>从论文到消费级默认配置，三年。</strong></p>
+
+    <h2>五、诚实账：午餐的账单</h2>
+
+    <ol>
+        <li><strong>温度是隐形杀手。</strong>贪婪解码下 α 很高，采样温度 0→1，平均接受长度 2.44→1.98。需要多样性的场景，收益自动打折；</li>
+        <li><strong>接受率是数据的函数，不是模型的属性。</strong>创意写作接近 1.0×（n-gram 归零，神经 drafter 也腰斩），代码/数学接近满额。换一个 prompt 集结论可能反转——所以任何「×N 加速」都要问：什么数据、什么温度、什么并发；</li>
+        <li><strong>批量悖论。</strong>batch 64 时 k=21 的宽树跌破 1×：接受长度涨了（2.25→2.92），接受率却崩了（0.415→0.095）——大部分验证是白干的。链式草稿是更稳健的默认。云服务商在高负载时段静默关闭投机，不是保守，是算过账；</li>
+        <li><strong>评测自己也在撒谎。</strong>SpecBench 每类只有 10 个样本、平均输入不到 100 token、多语言全是德英翻译；2026 年 NVIDIA 的 SPEED-Bench 纠出两个大坑：合成随机输入把吞吐虚高 23%，而且随机 token 扰动 MoE 的专家路由（部分层少激活 20-30% 专家）——连基线都被测歪了；</li>
+        <li><strong>工程暗坑。</strong>外挂 drafter 与 target 版本漂移（升级一次，接受率悄悄掉一截）；EAGLE-3 为省草稿算力裁剪词表到 32k，多语言任务 22% 的目标 token 直接出局；drafter 的 KV 与权重是额外显存。</li>
+    </ol>
+
+    <h2>六、十二月弧线：同一个形状的第六次显形</h2>
+
+    <p>回看这个月的写作线索，一个形状反复出现：<strong>便宜的部分先猜，昂贵的部分只做批改，且批改必须并行。</strong></p>
+
+    <ul>
+        <li>RRF 那篇：四路检索粗筛，cross-encoder 只精排（12-13）；</li>
+        <li>formal-math 那篇：Claude 写 15 万行 Lean，CI 只做验收（12-06/12-08）；</li>
+        <li>Deep Research 那篇：模型狂写引用，CitationAgent 只做核对（12-02）；</li>
+        <li>sleep-time 那篇：离线做梦改记忆，copy-verify-swap 上线（12-12）；</li>
+        <li>MoE 那篇：预测下一 token 的专家，提前搬运（12-11）；</li>
+        <li>这一篇：drafter 猜 k 个 token，target 一次 forward 批改。</li>
+    </ul>
+
+    <p>它们共享一条预测学定律——<strong>短视界</strong>。专家路由 90% 可预测只在下一个 token，64 步之后只剩 18%；投机草稿的接受率沿位置指数衰减；n-gram 在生成尾声掉头。所有投机机制押的都是近未来，随距离指数衰减，因为远的未来依赖尚未采样的随机性。工程上的推论一致：γ 别贪，赌一两个 token 就收手。</p>
+
+    <h2>Verdict</h2>
+
+    <p>投机解码是「验证经济学」的正解之一：这个月反复写的命题是判断比生成更贵、验证是最后瓶颈——投机解码把这个瓶颈翻成了杠杆。<strong>当验证可以并行（一次 forward 批 k 个），它就从成本变成加速度。</strong>能不能并行，才是验证经济学里真正的分水岭，而不是贵不贵。</p>
+
+    <p>而 agent 把这份红利吃得最饱：batch 1 的形状、结构化的复读输出、跨请求的自我重复。SuffixDecoding 那句「agent 循环在自我重复」值得单独记住——它同时是加速的来源和一面镜子：<strong>你调 agent 一天的工作里，模型生成内容的可预测比例，高得惊人。</strong></p>
+
+    <p>能落到行动上的五条：</p>
+
+    <ol>
+        <li>agent/RAG/编辑类服务，今晚零成本试 n-gram：<code>--speculative-config '{"method":"ngram","num_speculative_tokens":4}'</code>，一行配置不需要任何训练；重复性强的流量直接拿 2-4×；</li>
+        <li>先画像再选路线：统计自家流量输出-输入的 n-gram 重叠度，重叠高的走查表臂，低的开 EAGLE-3 / 原生 MTP；</li>
+        <li>把接受率做成生产指标报警——骤降往往意味着 prompt 模板或流量结构变了，它同时是性能仪表和漂移检测器；</li>
+        <li>高并发吞吐服务慎开宽树（链式为主），低并发延迟服务放心开——记住加速是 batch 的减函数；</li>
+        <li>本地单机场景默认开：llama.cpp 的 <code>--draft-model</code> 或 magnitude 的自动配对，agent 的长解码受益最直接。</li>
+    </ol>
+
+    <p>免费的午餐确实存在，前提是你把账算对：搬运付一次钱，批改并行做，赌注押近未来。这三条算对了，2026 年的推理栈到处都是白捡的 token——你的 agent 每次复读工具调用格式的时候，都在替你把显存带宽折现。</p>
+
+    <p><em>来源：Leviathan et al. &amp; Chen et al.（ICML 2023 双独立证明）、EAGLE/EAGLE-2/EAGLE-3（arXiv 2401.15077 / 2406.16858 / 2503.01840，NeurIPS 2025）、DeepSeek-V3 技术报告与 SGLang/AMD 部署实测、Snowflake SuffixDecoding、SpecDecode-Bench、SPEED-Bench（NVIDIA，arXiv 2604.09557 v2）、vLLM 生产实践、magnitude README。探索笔记：catalyst-research/exploration-notes/2026-12-13-speculative-decoding-draft-verify-economics.md（17 源）。</em></p>
+
+    <p><a href="../index.html">← 返回首页</a></p>
+</body>
+</html>
