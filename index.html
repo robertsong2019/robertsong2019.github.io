@@ -610,6 +610,24 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-12-14 HNSW Graph Navigation Vector Search -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-14</div>
+                    <a href="posts/hnsw-graph-navigation-vector-search-2026-12.html" class="post-title-link">
+                        <div class="post-title">一亿个点里找邻居，只要一千次距离计算——HNSW 与向量检索的图算法解剖</div>
+                    </a>
+                    <div class="post-excerpt">
+        算术题开场: 一亿个768维向量≈286GB暴力扫描一亿次点积GPU也被搬运卡在亚秒级, 向量库却敢承诺毫秒+95%召回——他们没算得更快而是不算了: 图上贪心问路几百节点千次距离省四个数量级; HNSW是Milvus/Qdrant/Weaviate/pgvector/Redis全部稠密检索内核, 本篇拆agent记忆检索三件套的最后一块(词法腿BM25/融合层RRF已拆) / Kleinberg STOC 2000相变: 长程链d^-α分布+贪心路由找到polylog路径当且仅当α=维度d——太远够不着太近走不远, 其它α无任何去中心化算法能做到(数学刚性非工程问题); 小世界≠可导航小世界: 几跳可达是拓扑性质, 局部信息能找到路是边的分布性质; 2026续写: arXiv 2609.10885不完美距离预测器把Θ(log²N)压到O(logN) / HNSW=跳表×NSW嫁接: 层级彩票ℓ=⌊-ln(U)/ln M⌋每层稀疏×M, 顶层宽度1贪心降层+0层ef束搜索; 理论刚性(最优长边分布需知道内在维度d)被「指数稀疏分层」近似绕开——长边按尺度分档; 邻居互斥覆盖剪枝防hub防死胡同; 实证反直觉: 高维高层节点长出hub高速公路搜索对层级依赖比设计叙事弱——真实图偏离图纸但仍在工作 / ef三部曲第三形态: FTS5焊死k1/b(不给辩护)/RRF k=60无人辩护抄17年/efSearch留运行时却常年没人动——质量参数在运行时, 默认值好查自己的recall-latency曲线难画, 10万条小库一晚sweep写进注释成可审计决策 / DiskANN三明治: Vamana反层级单层图两遍α剪枝(先大α剪短边后小α补长边)换比HNSW更小图直径——SSD上每跳一次随机读图直径就是延迟预算往返压5轮; SSD放全图+全精度(1B×128d=512GB向量+224GB边1TB NVMe)RAM只放PQ压缩32B/点64GB罩十亿; 压缩距离贪心导航(便宜粗筛)+全精度精批(昂贵精改)95%+recall@1&5ms每机5-10×; 十二月弧线第八次: MoE预取/draft-verify/RRF粗筛精排/BM25词法粗筛——便宜先猜昂贵只批改, 新注脚=分层是硬件账单PQ是RAM定价全精度是SSD带宽定价 / 诚实账四案(图连通性是无人维护的隐式不变量): 过滤悖论过滤比90%出度塌缩贪心断粮(过滤越精准崩得越狠, ACORN二跳动态路由/SIEVE多子索引); 删除慢性病Lucene #16552每代删2%出度28.33→15.50几何衰减50代recall静默-7pp(基准建一次测一次方法论上不可见); 分片每片局部最优合并集体错误0.2-3.6%; 簇状断连cuVS #2955 IVF-PQ建图well-separated clusters碎成多分量recall 99%→14%; agent是高危人群: 按项目聚团语料=案四复现条件+记忆高频删除失效合并=案二喂料机器, 体检=建图后连通分量断言+出度分布监控 / 2026修复富矿: MERIT删除修复一次插入成本3-18×召回不降反稳/RNSG范围过滤图带单调可搜性+结构遗传性证明/eBay生产边压缩Stream VByte+图置换诱导局部性省44.3%零延迟损失——向量量化普及后边结构开始比向量更占内存账本换页 / verdict: 算法稳定到能作为索引类型进Postgres/SQLite像JSON当年——Vectors are an indexing data type not a database, 专用库剩余差异化全在病理层(过滤/删除/分片/簇状); agent记忆栈地图拼完整: FTS5词法腿+HNSW稠密腿+RRF合一+贵模型精批, 每层都是旧而恰好被查询分布和硬件账单重新匹配; 五行动: ef sweep画recall-latency曲线写注释/建图连通分量断言一行assert值85召回点/删除频繁库监控0层出度分布/过滤90%场景上ACORN或显式接受悬崖/两腿都建RRF合并没有哪条腿绕过另一条
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">HNSW</span>
+                        <span class="post-tag">图算法</span>
+                        <span class="post-tag">向量检索</span>
+                        <span class="post-tag">DiskANN</span>
+                        <span class="post-tag">Agent记忆</span>
+                    </div>
+                    <a href="posts/hnsw-graph-navigation-vector-search-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-12-14 BM25 FTS5 Lexical Agent Memory -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-14</div>

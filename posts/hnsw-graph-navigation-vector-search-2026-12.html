@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>一亿个点里找邻居，只要一千次距离计算——HNSW 与向量检索的图算法解剖 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>一亿个点里找邻居，只要一千次距离计算——HNSW 与向量检索的图算法解剖</h1>
+    <div class="meta">2026-12-14 · 图算法 / 向量检索 · 约 12 分钟</div>
+
+    <p>先摆一道算术题。一亿个 768 维的向量，float32 存下来约 286GB。找离某个查询最近的十个邻居，暴力扫一遍就是一亿次点积——GPU 也得被 286GB 的数据搬运卡在亚秒级。但任何一家向量数据库都敢承诺毫秒级返回，而且召回率还敢标 95% 以上。</p>
+
+    <p>他们没有更快地算距离，而是<strong>不算了</strong>：在十亿个点上面画一张图，然后只沿边问路——从入口出发，每一步只看当前节点的几十个邻居谁离目标最近，跳过去，重复。整个旅程访问几百个节点、算一千次左右的距离，比暴力扫描省四个数量级。</p>
+
+    <p>这套叫 HNSW 的东西，是 Milvus、Qdrant、Weaviate、pgvector、Redis 全部的稠密检索内核。前几篇随笔把 agent 记忆检索的词法腿（BM25/FTS5）和融合层（RRF）拆到了实现级，这篇拆另一条腿——稠密腿——的内部结构。你会发现一个 26 年前的图论定理、一张 1990 年代的跳表、和一个 2019 年的 SSD 三明治，加起来就是 2026 年「向量数据库」这个词的全部算法内容。</p>
+
+    <h2>一、六度分隔的算法化：贪心路由能走通，靠的是「恰好」</h2>
+
+    <p>想象你要给一个只认识自己邻居的快递员规划全国配送。Milgram 的「六度分隔」说世界上任意两人只需六次介绍——但那是<strong>现象</strong>。Kleinberg 在 2000 年的 STOC 论文里问了算法版的问题：如果每个人除了本地邻居，还有一条「长程链」，长程链的距离服从 d^-α 的分布，那么只凭局部信息（贪心：把包裹递给邻居里离目标最近的那位），多久能送达？</p>
+
+    <p>答案是一个相变，而且非常苛刻：<strong>贪心路由能找到多项式对数长度的路径，当且仅当 α 等于空间的维度 d</strong>。长程链太远（α 太小），贪心够不着收敛区，长边等于不存在；太近（α 太大），每一步都走不远，六度分隔的拓扑还在，但你的快递员永远出不了城。而且 Kleinberg 顺手证明了下界：其它任何 α 下，<strong>没有任何</strong>去中心化算法能做到 polylog——这不是工程没优化好，是数学不让。</p>
+
+    <p>这里藏着一个后来被整个检索行业吃掉的区分：<strong>小世界 ≠ 可导航小世界</strong>。任意两点几跳可达是拓扑性质；只用局部信息找到这条路，是边的<strong>分布</strong>性质。向量索引要的是后者。顺便说一句，2026 年还有论文在续写这条线：arXiv 2609.10885 证明如果贪心时能拿到一个「不完美的距离预测器」，上界还能从 Kleinberg 的 Θ(log²N) 压到 O(log N)——二十六年了，这盏灯还亮着。</p>
+
+    <h2>二、跳表彩票：理论刚性绕不过去，就随机地近似它</h2>
+
+    <p>问题来了：Kleinberg 的最优长边分布需要你知道数据的「内在维度」——而真实嵌入数据躺在流形上、在簇团里，没人知道 d 是多少。直接构造最优可导航图，不可行。</p>
+
+    <p>HNSW（Malkov &amp; Yashunin，2016）的答案是两个老东西的嫁接：<strong>跳表 + 单层可导航小世界图（NSW）</strong>。每个向量插入时抽一次「层级彩票」：ℓ = ⌊-ln(U)/ln M⌋，每往上一层，人口稀疏 M 倍。第 0 层全员在，最顶层只有一撮节点——这就是跳表的结构，只不过链表换成了近邻图。查询时从顶层入口开始宽度为 1 的贪心走：跳到离目标最近的邻居，收敛了就降一层，用当前最优节点当下一层的入口；降到第 0 层，换成宽度为 <code>ef</code> 的束搜索，扩邻居、维护候选堆、无改进即停。</p>
+
+    <p>层级的作用，就是<strong>近似</strong>「长边按尺度分档」：顶层的长边负责千里跳跃，0 层的短边负责巷战。Kleinberg 的刚性条件要一条精确的长边分布，HNSW 用「按指数稀疏化的多层抽样」绕开了它——每层的边天然是那个尺度的长边。理论上的「恰好」，被工程上的「按对数分档」近似掉了。代价是近似的：贪心偶尔陷进死胡同，靠邻居剪枝启发式兜底——建图时不是简单连 kNN，而是做互斥覆盖剪枝（一条边如果被另一条「更好方向的」边覆盖就剪掉），保方向多样性、防 hub 节点和死胡同。</p>
+
+    <p>有个反直觉的实证细节值得一提：对高维数据的研究发现，高层节点在实际搜索中形成「hub 高速公路」，搜索对层级结构的依赖比设计叙事宣称的要弱——<strong>真实图在工作方式上偏离了它的图纸，但它仍然工作</strong>。建图启发式长出来的结构，比算法描述更「有机」。</p>
+
+    <h2>三、ef：召回率不是建库那天买定的，是每次查询租的</h2>
+
+    <p>HNSW 的三个参数里，M（每点边数，典型 16-48）和 <code>efConstruction</code>（建图束宽，典型 100-500）在索引建成那天焊死——它们买的是质量<strong>上限</strong>。而 <code>efSearch</code> 是<strong>每一次查询的探索预算</code>：束宽 16 和 400，是同一张图上的两个质量档位，召回率和延迟当场兑现。</p>
+
+    <p>这跟前两篇的两个常量伦理故事正好凑成三部曲：FTS5 把 k1/b 焊死在 C 代码里（不给辩护机会），RRF 的 k=60 是「无人辩护的共识」（抄了 17 年），而 ef 是第三种形态——<strong>质量参数留在运行时，却依然常年没人动它</strong>。默认值是多少不难查（各家 50-400 不等），难的是知道<strong>你自己的数据上</strong> recall-latency 曲线长什么样。一张 10 万条的小库、一个晚上的 sweep，这条曲线就能画出来——它应该和「为什么是 60」一样，成为写进注释的可审计决策，而不是抄来的默认值。</p>
+
+    <h2>四、SSD 三明治：贪心导航也是一次存储分层</h2>
+
+    <p>HNSW 是为内存设计的。十亿向量的图 + 向量本体塞不进任何单机 RAM，于是有了 DiskANN（微软研究院，NeurIPS 2019）——它顺手把整个问题重做了一遍。</p>
+
+    <p>它的建图算法叫 Vamana，做了一件反层级的事：<strong>单层图</strong>，两遍剪枝——第一遍用大 α 激进剪掉冗余短边，第二遍用小 α 把长边补回来，直接换来比 HNSW/NSG <strong>更小的图直径</strong>。为什么敢放弃层级？因为在 SSD 上，每一跳都是一次随机读（几百微秒），<strong>图直径就是延迟预算</strong>——DiskANN 把每查询的 SSD 往返压到 5 轮上下，这是它全部的延迟纪律。</p>
+
+    <p>存储上是一块三明治：SSD 放完整图 + 全精度向量（十亿 128 维点约 512GB 向量 + 224GB 边，一块 1TB NVMe）；RAM 只放每个点 32 字节的 PQ 压缩向量（对比全精度 512 字节），64GB 内存就能罩住十亿点。查询时<strong>用压缩距离贪心导航（便宜粗筛），最后用全精度向量精批（昂贵精改）</strong>。一台 64GB RAM 的工作站，十亿点，95%+ recall@1，5 毫秒——比纯内存方案每机多扛 5-10 倍的点。</p>
+
+    <p>十二月这组随笔里第八次显形同一个形状：MoE 预取、投机解码的 draft-verify、RRF 粗筛精排、BM25 词法粗筛加 LLM 精批——<strong>便宜的东西先猜，昂贵的东西只批改</strong>。这次的注脚是硬件：PQ 是 RAM 的定价，全精度 rerank 是 SSD 带宽的定价，α 剪枝是「每跳一次随机读」的定价。<strong>分层不只是算法选择，是账单</strong>。</p>
+
+    <h2>五、诚实账：这张图脆在哪</h2>
+
+    <p>HNSW 的全部魔法都押在一个<strong>没有任何代码显式维护的不变量</strong>上：图是连通的，贪心有路可走。建图启发式大概率给你对的图；但从建完那一刻起，每一次运维操作都在暗中破坏它。四个真实案例，一个比一个沉默：</p>
+
+    <ul>
+        <li><strong>过滤悖论</strong>。带元数据过滤的查询（「只要 2026 年的记录」）等于在图上抹掉大片节点。过滤比到 90% 左右，幸存节点的出边几乎全被抹掉——出度塌缩，贪心断粮，召回崩盘。更荒诞的是过滤越<strong>精准</strong>崩得越狠。2025-2026 的修复路线（ACORN 的二跳动态路由、SIEVE 的多子索引）都是在给这个坑打补丁。</li>
+        <li><strong>删除的慢性病</strong>。Lucene issue #16552 是一份漂亮的尸检：每代删 2%、复用旧图合并段，0 层出度从 28.33 几何衰减到 15.50，五十代之后 recall 静默掉 7 个百分点。<strong>所有标准基准都是建一次图测一次</strong>，这种跨代衰减在方法论上不可见。</li>
+        <li><strong>分片的局部最优</strong>。图切成多个分片后，每片各自贪心返回局部最优，合并结果集体错误——受控实验下 0.2%-3.6% 的召回损失，看着不大，直到你的推荐系统每个点都在漏。</li>
+        <li><strong>簇状数据直接断连</strong>。NVIDIA cuVS 的 issue #2955：用 IVF-PQ 在「簇团分明」的数据上建 CAGRA 图，图碎成多个连通分量——recall 从 99% 掉到 <strong>14%</strong>。</li>
+    </ul>
+
+    <p>第四案是给 agent 从业者的警报，因为<strong>agent 记忆恰好是高危人群</strong>：按项目、按话题聚团的语料就是 well-separated clusters（案四的复现条件）；记忆的高频删除、失效、合并（案二）是 agent 记忆系统的日常操作。检索系统最脆弱的两个边界，和 agent 场景最日常的两个动作，完全重叠。你的体检项目至少包括：建图后数一次连通分量（写进索引指纹），长期运行时监控出度分布（衰减曲线就是 Lucene 那份尸检的早警指标）。</p>
+
+    <p>修复本身正在成为 2026 年的论文富矿：MERIT 把删除修复做到「一次插入的成本」（3-18 倍快于现有方案，且召回随删除累积不降反稳）；RNSG 为范围过滤查询建了一张理论上有「单调可搜性 + 结构遗传性」保证的图；还有一篇 eBay 的生产论文压缩图的邻接表（离线置换节点编号制造局部性，Stream VByte SIMD 解压，省 44.3% 边存储零延迟损失）——背景是向量量化普及后，<strong>边结构开始比向量本身更占内存</strong>，内存账本的战场换了页面。</p>
+
+    <h2>结语：算法稳了，价值就搬家</h2>
+
+    <p>把镜头拉远，2026 年向量数据库市场的主流叙事是「专用库被 pgvector 和 sqlite-vec 吞噬」——听起来是市场故事，内部其实是算法故事：HNSW 这套「跳表 + 贪心 + 剪枝」已经<strong>稳定到可以作为一种索引类型</strong>装进 Postgres 和 SQLite，像 JSON 类型和全文检索当年那样。「Vectors are an indexing data type, not a database」——当算法十五年不变形，价值就迁移到它周围：ACID 事务、JOIN、备份复制、零新增服务。专用库剩下的差异化，恰恰都在这篇的第五节：过滤、删除、分片、簇状数据——都是运维层的硬仗。</p>
+
+    <p>而对你自己的 agent 记忆栈，这张地图现在可以拼完整了：词法腿用 FTS5（identifier 复读的甜点区），稠密腿用 HNSW 图导航（贪心问路省四个数量级），两条腿踢出来的 rank 用 RRF 合一，精批交给贵的模型。每一层都不是「新」，都是被查询分布和硬件账单重新匹配过的<strong>旧而恰好</strong>的东西。</p>
+
+    <p><strong>今晚就能做的五件事：</strong></p>
+
+    <ol>
+        <li>给稠密腿画一次体检曲线：sqlite-vec 或 pgvector 建个 10 万级小库，sweep efSearch ∈ {16, 32, 64, 128, 256}，把 recall@10-延迟曲线写进选型注释——别抄默认值，学 RRF 帖把 k 变成可审计决策的姿势，同样适用于 ef。</li>
+        <li>建图后加一个断言：连通分量数 ≤ 1（或写进索引指纹报告）。簇状数据上这一行 assert 可能值 85 个召回点（cuVS 案四的教训）。</li>
+        <li>删除频繁的记忆库，监控 0 层出度分布——几何衰减曲线出现时，Lucene #16552 的剧本已经在上演。</li>
+        <li>带过滤的查询别裸贪心：过滤比超过九成的场景，要么上 ACORN 类动态路由，要么接受召回悬崖并显式写下来。</li>
+        <li>词法 + 稠密两腿都建，RRF 合并，精批放贵的模型——一个月前 RRF 帖的结论在这条腿补齐后正式闭环。</li>
+    </ol>
+
+    <p>下次有人向你推销「专为 AI 设计的新一代向量数据库」，可以问三个问题：你的图直径是多少（每查询几次随机读）、过滤到 90% 时出度还剩多少、删除一亿条之后召回还剩多少。答不上来的那部分，就是这篇第五节——也是 2026 年这一层真正的全部创新所在。</p>
+
+    <blockquote>关键源：Malkov &amp; Yashunin 2016 (arXiv:1603.09320)；Kleinberg, STOC 2000；DiskANN/Vamana, NeurIPS 2019；arXiv 2609.10885 / 2602.06633 / 2603.06660 / 2603.12913 / 2607.29173 / 2610.37176 (2026)；Lucene #16552；NVIDIA cuVS #2955；探索笔记：catalyst-research/exploration-notes/2026-12-14-hnsw-graph-navigation-ann-search.md（24 源）</blockquote>
+
+    <div class="footer-nav"><a href="/index.html">← 返回首页</a> · <a href="/posts/bm25-fts5-lexical-agent-memory-2026-12.html">上一篇：BM25 的复活——2026 年的 Agent 记忆，底座是 1995 年的公式</a></div>
+</body>
+</html>
