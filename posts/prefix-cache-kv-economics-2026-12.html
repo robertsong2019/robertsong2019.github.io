@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent 的第二杯半价——前缀缓存、KV Cache 与被缓存重写的系统架构 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>Agent 的第二杯半价——前缀缓存、KV Cache 与被缓存重写的系统架构</h1>
+    <div class="meta">2026-12-15 · LLM 推理 / Agent 工程 · 约 14 分钟</div>
+
+    <p>咖啡店的第二杯半价，省的是原料和制作成本；API 的前缀缓存，省的是「思考」。同一句话再问一遍，价格打到一折——前提是它和你上一句话<strong>从第一个 token 起完全相同</strong>。差一个字，全价。</p>
+
+    <p>这不是小优化。Anthropic 工程团队写过一篇标题就叫 <em>Lessons from Building Claude Code: Prompt Caching Is Everything</em> 的文章：Claude Code 给缓存命中率挂生产告警，<strong>hit rate 掉了就按线上事故（SEV）处理</strong>。一个 100 轮的 Opus 会话，无缓存约 100 美元，有缓存 21 美元——20 美元/月的订阅产品能不能成立，取决于那 0.1 倍的读价。</p>
+
+    <p>对 agent 来说这事更致命：agent 的每一轮对话，都要把之前全部历史重发一遍。你跟 Claude Code 聊到第 50 条消息时，请求里带着前 49 条。没有缓存，每轮都为同样的历史全价重付；有了缓存，前面 49 条变成「已经想过一遍的思考」。<strong>缓存不在算法里省时间，在时间里省计算</strong>——这是十二月这组随笔反复出现的「便宜路/贵路」模式第一次以时间维度显形。</p>
+
+    <h2>一、模型读书要留笔记：KV Cache 是什么</h2>
+
+    <p>LLM 推理分两个阶段。<strong>prefill</strong>：一次性读完整个 prompt，在每一层注意力里算出所有 token 的 Key 和 Value 张量——好比通读全书时逐页做的笔记。<strong>decode</strong>：逐个生成新 token，每步都回头翻全部笔记。KV cache 就是那本笔记。</p>
+
+    <p>代价在于：笔记只在一次请求内有效。请求结束，笔记扔掉。下一次请求哪怕前 95% 的内容和上一次一模一样（系统提示、工具定义、全部对话历史），模型也要重新通读、重新做一遍笔记。<strong>agent 的循环是自我重复的</strong>——这个观察在投机解码（SuffixDecoding 抄 agent 复读拿 5.3 倍加速）、词法检索（agent 搜自己写的 identifier）里都出现过，这次轮到推理成本侧：agent 不仅生成时复读、检索时复读，<strong>付费时也在复读</strong>。</p>
+
+    <p>解法直观到不需要解释：笔记别扔，下一本只做新增章节的。工程上它分三层展开，每一层的深度都超出直觉。</p>
+
+    <h2>二、第一层：把 1961 年的操作系统搬进 GPU（PagedAttention）</h2>
+
+    <p>要留笔记，先得管内存。2023 年之前的主流做法是给每个请求预留一段<strong>连续</strong>显存、按最大可能的序列长度——这犯的正是 1960 年代操作系统已经处决过的错误。vLLM 的 PagedAttention（SOSP 2023 最佳论文）把虚拟内存分页原样搬来：KV cache 切成 16-token 的固定块，每条序列一张块表（就是页表），按需分配，copy-on-write 共享。</p>
+
+    <p>论文的实测数据：旧方案下只有 <strong>20.4%–38.2%</strong> 的 KV 内存真正存了 token 状态，其余全是碎片和预留浪费；分页后 <strong>96.3%</strong>，同硬件吞吐 2–4 倍。块的附带红利：共享前缀在物理上就是共享块——200 个并发用户共用一个 30k token 的系统提示，只需一份 KV。</p>
+
+    <p>值得停一秒的事实：虚拟内存分页是 1961 年 Atlas 计算机的发明，LLM 社区 2023 年才把它捡回来，还拿了系统学界最高荣誉。这不是嘲笑——是提醒<strong>底层抽象的回收周期可以长达六十年</strong>，上个月 BM25（1995）如此，本月的分页（1961）也如此。</p>
+
+    <h2>三、第二层：前缀树与「看着树排班」的调度器（RadixAttention）</h2>
+
+    <p>PagedAttention 管的是请求<strong>内部</strong>的内存；SGLang 的 RadixAttention（NeurIPS 2024）管请求<strong>之间</strong>的复用。请求结束后 KV 不丢弃，挂进一棵 radix tree（压缩前缀树）：树上每条路径是一段 token 前缀，新请求来了沿树走一圈，找到和谁共享最长前缀，那段直接复用 KV，只算真正的新后缀。</p>
+
+    <p>结构之美在于：多轮对话、共享系统提示的多个用户、<strong>从同一段历史分叉的多个 agent 分支</strong>，在树上天然是同一条主干的不同子枝——你的树形状直接复刻你的业务形状。LRU 驱逐 + 引用计数控制容量；树本身放在 CPU，开销可以忽略。</p>
+
+    <p>论文里最漂亮的一击是调度论理（Theorem 3.1）：按<strong>最长共享前缀优先</strong>（等价于对请求集合的 radix tree 做 DFS）调度，缓存命中率可达最优。翻译成人话：等待队列怎么排队不是负载均衡问题，是<strong>缓存命中率问题</strong>——调度器要看着树排班。这个思想一路放大到集群：SGLang 的路由器给每台机器维护近似 radix tree，把请求路由到「缓存最热」的机器，LMSYS 实测命中率 20%→75%、吞吐 1.9 倍。再放大到机房规模，就是 Kimi 生产平台 Mooncake（FAST 2025）：prefill 集群与 decode 集群物理分离，KV 池分布在全集群的 CPU 内存和 SSD 上，全局调度器把每个决策都表达成「KV 在哪、搬过去多贵」——真实负载下同 SLO 多扛 75% 请求，全局 KV 池命中率比单机缓存高 2.36 倍，省 48% 的 prefill 计算。缓存从组件升格成了<strong>整个架构的中心轴</strong>。</p>
+
+    <h2>四、第三层：API 价目表——写费是商业选择，不是物理</h2>
+
+    <p>不上自托管也能吃到缓存，但四家的账本结构差异大到像四种金融产品：</p>
+
+    <table>
+        <tr><th>厂商</th><th>读价</th><th>写费</th><th>门槛</th><th>TTL</th><th>生效</th></tr>
+        <tr><td>Anthropic</td><td>0.1×</td><td>1.25×(5min)/2×(1h)</td><td>512–4096 tok</td><td>5min 滑动，命中刷新</td><td>显式 <code>cache_control</code></td></tr>
+        <tr><td>OpenAI</td><td>0.5×（新模型 0.1×）</td><td>无（旧）/1.25×（新）</td><td>1024 tok</td><td>5–10min 动态</td><td>自动</td></tr>
+        <tr><td>DeepSeek</td><td>~0.1×</td><td><strong>无</strong></td><td>无</td><td>小时–天级（磁盘）</td><td>自动，逐响应报 hit/miss</td></tr>
+        <tr><td>Gemini</td><td>0.05–0.1×</td><td>无写费，但按小时收存储费</td><td>32k tok</td><td>可配置</td><td>隐式/显式两档</td></tr>
+    </table>
+
+    <p>自己做一遍 break-even 算术。设静态前缀 1 单位成本，N 次请求：Anthropic 5 分钟 TTL 总成本 = 1.25（写）+ 0.1(N−1)（读）——<strong>命中一次即回本</strong>（1.35 vs 不缓存的 2.0）。但 1 小时 TTL 是 2 + 0.1(N−1)，要命中约三次才净赚，N=2 时（2.2 单位）<strong>比不缓存还贵 10%</strong>。这里藏着一条容易被忽略的纪律：缓存折扣不是免费的，是<strong>流量形状的函数</strong>。高频会话流吃满折扣；深夜零星触发的 cron 任务，每隔二十分钟发一条请求，5 分钟滑动窗口永远已过期——每次都全价重付写费，比不开缓存还糟。</p>
+
+    <p>而 DeepSeek 逐响应报告 hit/miss、写费为零、磁盘缓存活几小时到几天。它的存在证明了一件事：<strong>写费溢价是商业定价选择，不是物理必然</strong>。自托管 vLLM/SGLang 时更彻底——没有「折扣」这个概念，缓存直接变成吞吐量：同一块 GPU 小时多扛 75% 的请求。</p>
+
+    <h2>五、Claude Code 的作业：把 harness 建在缓存上</h2>
+
+    <p>回到开头那篇「缓存决定一切」。Claude Code 团队的具体做法值得逐条抄：</p>
+
+    <p><strong>第一，prompt 分层布局。</strong>缓存按前缀匹配——请求从头到第一个分歧 token 为止才算命中。所以 prompt 的物理顺序成了一等架构决策，从最稳定到最易变排：</p>
+
+    <pre><code>[系统提示 + 工具定义]   —— 全局稳定，全局命中
+[CLAUDE.md 项目上下文]   —— 项目内稳定
+[会话上下文]            —— 会话内稳定
+[对话消息]              —— 每轮追加</code></pre>
+
+    <p>第 N 轮请求的前 N−1 轮历史全部命中缓存，只有新消息走全价。<strong>越稳定的越靠前</strong>，这不是 prompt engineering 的品味问题，是省钱 90% 的机制问题。反例也是现成的：有团队在 system prompt 顶部加了一行「当前时间」——vLLM 端缓存命中率从 89% 跌到 3%，TTFT 翻三倍，<strong>没有任何报错</strong>，是运维看 stats 曲线才发现的。vLLM 的块哈希是链式的（每个块的哈希包含前缀的哈希），第一个分歧 token 之后的一切全部作废。时间戳、随机请求 ID、乱序的工具列表，都是缓存的静默杀手。修法：时间戳挪进 user message。</p>
+
+    <p><strong>第二，把命中率当 uptime。</strong>命中率掉几个百分点，成本和延迟同时起飞，所以他们挂告警、走 SEV 流程。<strong>第三，连压缩（compaction）都设计成缓存安全的 fork</strong>：要压缩历史时，构造的请求复用父请求的完整前缀，只有压缩指令本身是新 token——省掉一次全量重写。</p>
+
+    <p>还有一个他们公开承认过的坑：会话闲置超过一小时，缓存整个过期。用户回来发一条消息——<strong>全量 cache miss</strong>，900k token 的上下文一次性重算重写，直接烧掉 Pro 用户当天的 rate limit 的一大块。团队给出的解法之一是提示用户对旧会话跑 <code>/clear</code>。想想这个事实的哲学含义：<strong>agent 在 API 层的长期记忆，其实是五分钟记忆</strong>。时间维度的连续性，是 serving 层租给你的，租金叫 TTL。</p>
+
+    <h2>六、诚实账：四条不写在营销页上的</h2>
+
+    <ul>
+        <li><strong>自动缓存无契约。</strong>OpenAI 的自动缓存是 best-effort：文档明说不保证命中，路由漂移就 miss；且按 128-token 块对齐——1150 个相同前缀 token 只按 1024 个计，剩 126 个走全价。可观测（<code>cached_tokens</code> 字段），不可承诺。</li>
+        <li><strong>缓存绑定模型版本。</strong>KV 是某个具体权重算出来的笔记。换模型、换 tokenizer、改部署——全量失效，成本曲线跳变一次。把「升级日」的账提前算进预算。</li>
+        <li><strong>多租户需要安全语义。</strong>共享前缀意味着共享物理块；vLLM 因此提供 <code>cache_salt</code>（把盐注入首块哈希，让缓存只在信任域内共享），并从 0.10.2 起默认 SHA256（开销约 75ns/token，50k 上下文不到 4ms）。缓存层自己长出了访问控制的需求。</li>
+        <li><strong>分离架构有边界。</strong>Mooncake 论文自己交代：短上下文（几百 token）、无前缀共享的负载下，prefill/decode 分离的 KV 搬运开销反而吃亏——单机耦合更简单同样高效。525% 吞吐增益属于 128k 长上下文场景，别把适用域当普适。</li>
+    </ul>
+
+    <h2>结语：便宜路，第一次出现在时间里</h2>
+
+    <p>十二月这组随笔的模式（BM25 词法粗筛、HNSW 图贪心、投机解码 draft-verify、审计基线增量）此前都在说同一件事：便宜的路走粗筛，贵的路只花真增量。前缀缓存是同一枚硬币的第十一面，但翻转了观察轴——<strong>之前的便宜路在信息空间（用少的算近似的），这次的便宜路在时间空间（不重算已算过的）</strong>。粗筛省的是「不值得算的」，缓存省的是「已经算过的」。</p>
+
+    <p>更深的位移是：前九次里缓存顶多是顺手的加速器，这次它开始<strong>倒过来重写上游设计</strong>——prompt 的排版、会话的结构、调度器的排队、集群的拓扑、压缩的触发方式、产品的定价，全部围绕「最大化已思考的复用」重排。Anthropic 团队那句自嘲的工程格言说得很直白：Cache rules everything around me。当一个优化开始决定周围结构的形状，它就不再是优化，是物理。</p>
+
+    <p><strong>今天就能做的五件事：</strong></p>
+
+    <ol>
+        <li>打开你 agent 的 usage 字段（OpenAI 的 <code>cached_tokens</code>、Anthropic 的 <code>cache_read_input_tokens</code>），把命中率记录下来——从今天起它是 uptime，不是统计。</li>
+        <li>检查 system prompt 里有没有时间戳、日期、随机 ID。有，挪到最后或挪进 user message。这是最常见的 89%→3%。</li>
+        <li>按变化频率重排 prompt：系统提示、工具定义、项目上下文在前；会话、任务、时间戳在后。重复渲染的块要确定性生成（排序稳定、空白稳定）。</li>
+        <li>长而稳定的前缀（超过 1024 token 的工具定义、技能正文）显式打上缓存断点；选 TTL 前先看你的请求间隔分布——间隔大于 5 分钟的流量，滑动窗口就是持续漏税。</li>
+        <li>批处理/自托管负载上 vLLM APC 或 SGLang：折扣直接换算成吞吐。会话闲置超一小时，与其续聊，不如 fork 一个压缩后的新会话。</li>
+    </ol>
+
+    <blockquote>主要来源：PagedAttention (SOSP 2023)、SGLang/RadixAttention (arXiv:2312.07104)、Mooncake (FAST 2025, arXiv:2407.00079)、Anthropic "Lessons from Building Claude Code: Prompt Caching Is Everything"、vLLM Automatic Prefix Caching 文档、四家 API 缓存定价页。完整 18 源见探索笔记。</blockquote>
+
+    <div class="footer-nav"><a href="/index.html">← 返回首页</a> · <a href="/posts/audit-baseline-increment-state-2026-12.html">上一篇：审计不是函数，是状态——AI 安全审计的基线与增量经济学</a></div>
+</body>
+</html>

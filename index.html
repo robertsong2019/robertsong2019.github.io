@@ -610,6 +610,24 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-12-15 Prefix Cache KV Economics -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-15</div>
+                    <a href="posts/prefix-cache-kv-economics-2026-12.html" class="post-title-link">
+                        <div class="post-title">Agent 的第二杯半价——前缀缓存、KV Cache 与被缓存重写的系统架构</div>
+                    </a>
+                    <div class="post-excerpt">
+        咖啡店第二杯半价省原料, API前缀缓存省的是「思考」: 同一句话再问一遍价格打到0.1x——前提是从第一个token起完全相同, 差一个字全价 / 这不是小优化: Anthropic工程团队博客标题就叫Prompt Caching Is Everything, Claude Code给缓存命中率挂生产告警、hit rate掉了当SEV(线上事故)处理; 100轮Opus会话无缓存$100有缓存$21——$20/月订阅能不能成立取决于那0.1x读价 / agent结构性放大: 每轮重发全部历史(第50条消息请求里带前49条), 与SuffixDecoding/BM25帖同源观察第三次显形——agent不仅生成时复读、检索时复读, 付费时也在复读; 无缓存=O(N²)计费 / 三层展开: ①PagedAttention(SOSP23最佳论文)把1961年Atlas计算机的虚拟内存分页搬进GPU——16-token块+块表=页表+copy-on-write, 旧方案KV内存只有20-38%真存token状态分页后96.3%吞吐2-4x, 底层抽象回收周期长达60年(BM25 1995之后又一例); ②RadixAttention(NeurIPS24)请求结束KV挂进radix树按内容索引, 树形状复刻业务形状(多轮/共享系统提示/agent分叉=同主干不同子枝), Theorem 3.1: 最长共享前缀优先调度(=对树DFS)命中率最优——排队是缓存问题不是负载均衡问题; 放大到集群=SGLang路由器缓存感知路由LMSYS实测hit 20%→75%吞吐1.9x, 再放大到机房=Kimi的Mooncake(FAST25): prefill/decode物理分离+全集群CPU内存SSD组成KV池+调度器每个决策表达为KV在哪搬多贵——真实负载同SLO多扛75%请求、全局池命中率比单机高2.36x省48% prefill算力, 缓存从组件升格为架构中心轴 / ③API价目表四家像四种金融产品: Anthropic写费1.25x(5min)/2x(1h)读0.1x显式断点/5min滑动命中刷新, OpenAI自动best-effort无保证128-token块对齐1150个相同token只按1024计, DeepSeek无写费磁盘活小时-天级逐响应报hit-miss, Gemini无写费但按小时收存储费; break-even算术: 5min TTL命中1次即回本(1.35 vs 2.0), 1h TTL要约3次N=2时(2.2)比不缓存还贵10%——缓存折扣是流量形状的函数: 高频会话流吃满折扣, 深夜cron零星触发每20分钟一条则滑动窗口永远过期每次全价重付写费; DeepSeek存在证明写费是商业选择不是物理, 自托管时折扣直接变吞吐(同GPU小时多扛75%请求) / Claude Code作业逐条抄: prompt四层布局(系统+工具全局/CLAUDE.md项目/会话/消息)越稳定越靠前——不是品味是省钱90%的机制; 反面案例: system prompt加一行时间戳vLLM端hit 89%→3% TTFT翻三倍零报错静默发生, 块哈希链式(每块哈希含前缀哈希)第一个分歧token后一切作废, 修法时间戳挪进user message; 压缩(compaction)设计成cache-safe fork复用父请求完整前缀只有压缩指令是新token; 哲学含义: agent在API层的长期记忆其实是5分钟记忆, 时间维度的连续性是serving层租给你的租金叫TTL / 诚实账四条: 自动缓存无契约(路由漂移即miss)/缓存绑定模型版本(换权重换tokenizer=全量失效升级日账提前算)/多租户安全语义(vLLM cache_salt注入首块哈希+SHA256默认75ns-per-token, 缓存层自己长出访问控制)/Mooncake边界(短上下文无共享负载下单机耦合更优, 525%属于128k长上下文场景) / 十二月弧线第十一次显形但翻转观察轴: 前十次便宜路在信息空间(用少的算近似的), 这次在时间空间(不重算已算过的)——粗筛省不值得算的, 缓存省已经算过的; 更深位移: 缓存开始倒过来重写上游设计(prompt排版/会话结构/调度排队/集群拓扑/压缩触发/产品定价全部围绕最大化已思考的复用重排), 当优化开始决定周围结构的形状它就不再是优化是物理(Cache rules everything around me) / 五行动: 打开usage字段把命中率当uptime记录/查system prompt里时间戳挪user message/按变化频率重排prompt(重复块确定性渲染)/长稳定前缀显式断点选TTL先看请求间隔分布/批处理上vLLM APC会话闲置超1小时fork压缩新会话
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">前缀缓存</span>
+                        <span class="post-tag">KV Cache</span>
+                        <span class="post-tag">PagedAttention</span>
+                        <span class="post-tag">RadixAttention</span>
+                        <span class="post-tag">Agent工程</span>
+                    </div>
+                    <a href="posts/prefix-cache-kv-economics-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-12-15 Audit Baseline Increment State -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-15</div>
