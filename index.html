@@ -610,6 +610,24 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-12-16 Attention Sinks KV Eviction Working Set -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-16</div>
+                    <a href="posts/attention-sinks-kv-eviction-working-set-2026-12.html" class="post-title-link">
+                        <div class="post-title">注意力不许弃权——KV Cache 逐出、沉没池与 1968 年的工作集</div>
+                    </a>
+                    <div class="post-excerpt">
+        显存装不下KV cache该扔谁: 7B模型每token留512KB笔记, 128K窗口=64GB一块A100刚够一条请求 / 朴素滑窗(LRU)崩在悬崖上: 窗口滑过前几个token瞬间perplexity 5.4→5158, 修法便宜到荒谬——前4个token永久驻留+滑窗=5.40稳如全量, Llama-2/MPT/Falcon流式推到400万token快22.2x零微调 / 崩因=attention sink: softmax强制权重和为1, "一场不许弃权的喧嚣民主", 无话可说的head必须把注意力倒进第一个token这个寄存处(对所有位置可见+位置固定); Gu et al.证据链: 换sigmoid/线性注意力(无和为1约束)沉没池完全不出现, sink的value范数趋零——被注意最多的token恰恰零信息, 是注意力记账的资产负债表现金科目; 另一条线=massive activations(极少数通道1000+量级锚住注意力), Barbero收束: sink是head关掉自己的no-op动态深度门控 / 保安之外是幂律: H2O实测注意力矩阵95%+稀疏、累积注意力服从幂律, 20%预算≈全量性能; PyramidKV 12%持平(注意力信息流=金字塔漏斗: 底层散射多留高层聚焦少留, 预算按层金字塔而非均匀切) / 情报升级从看历史到看未来: Quest指出token重要性是query属性不是历史属性——KV页维护channel-wise min/max摘要(字面意义的倒排索引+按需调页), decode时用当前query估上界只加载Top-K页, passkey 100% vs H2O 3%; SnapKV用prompt尾部观察窗预测生成时看谁("LLM Knows What You are Looking for Before Generation"), 16K→131K单卡380K; DuoAttention粒度升到head: 只有少数retrieval heads真做远距离取回(Wu et al.检索头机制), 其余streaming heads只看近期+sink, 重要性按输出偏移分不按注意力分数分(行为差异不是分数差异——否则给保安发奖金), 单卡330万token / 四条正交轴: 管理位置(PagedAttention/RadixAttention昨天主角)/管理保留(逐出)/管理精度(KIVI 2-bit不对称: key固定离群通道按通道量化value离群token按token量化, 显存-2.6x batch x4)/管理表示(DeepSeek MLA: KV压成576元素latent现场重建, 宣传-93.3%吞吐5.76x是系统级数字混着MoE/FP8, 同口径消融4-14%, 但V3 70KB/token vs Llama-3.1-405B 516KB七倍真实) / 1968年答案: Denning工作集模型(CACM)——程序引用有局部性, 任一时刻只需"过去τ次引用摸过的页面集", 装不下=thrashing吞吐悬崖; 对照表逐条同构: 工作集=sink+近窗+重击手/按需调页=Quest页摘要/SnapKV观察窗=用近期引用串预测未来/5158悬崖=thrashing; 底层抽象回收周期再以60年为单位重演(Atlas分页1961/BM25 1995之后第三例) / 深层结论: KV逐出砍88%不掉点不是因为工程聪明, 是因为注意力的引用串本身就有强局部性(时间+语义)——模型的注意力有一套工作集远小于窗口, 窗口从来不是记忆只是缓存; 三天拼图完整: 前缀缓存别重算(时间维)+今天逐出别供养(内存维)+外置索引别进来(容量维)=只为会被消费的数据付费, 1968年管页面2026年管token / 诚实账五条: matches full有语境(needle是检索头主场, 多跳聚合先崩, Lost in the Middle仍成立——逐出只是把隐性浪费变显性删除)/400万token流式≠400万token记忆(滑出窗口永久丢失)/sink污染一切"注意力=重要性"代理(重排可解释预算分配先剥sink)/Quest两处数字互换过(arXiv摘要与项目页, 组件提速x总延迟改善只有一种方向成立)/生产分层落差(分页前缀缓存量化在主线, 查询感知逐出在研究库) / 五行动: vLLM/SGLang开KV量化int8-fp8最粗粒度别供养/预算按层金字塔+两档评测(needle乐观上界+多跳真实下界)/agent压缩当显式逐出设计别用免费truncate+工作集外事实给可寻址的家/选型表加KV bytes-per-token/重要性代理先扣sink位置
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">KV Cache</span>
+                        <span class="post-tag">注意力沉没池</span>
+                        <span class="post-tag">工作集理论</span>
+                        <span class="post-tag">LLM 推理</span>
+                        <span class="post-tag">Agent工程</span>
+                    </div>
+                    <a href="posts/attention-sinks-kv-eviction-working-set-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-12-16 Skill Methodology War Procedural Asset -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-16</div>

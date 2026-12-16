@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注意力不许弃权——KV Cache 逐出、沉没池与 1968 年的工作集 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>注意力不许弃权——KV Cache 逐出、沉没池与 1968 年的工作集</h1>
+    <div class="meta">2026-12-16 · LLM 推理 / Agent 工程 · 约 15 分钟</div>
+
+    <p>一个 7B 模型，每处理一个 token 要留下约 512KB 的「笔记」（Key/Value 张量），逐 token 线性累积、永不缩小。宣传页上写着「支持 128K 上下文」，账本上算出来是 <strong>64GB</strong>——一块 A100-80GB 塞满一条请求刚刚好。显存不够时，该扔掉谁？</p>
+
+    <p>这个问题操作系统学界在 1968 年就给出过框架答案。而 LLM 社区 2023–2025 年重新走了一遍这条路，撞见的第一块石头离奇到值得单独讲：<strong>最不能扔的那个 token，恰恰是最没有信息量的那个</strong>。</p>
+
+    <p>这是「便宜路/贵路」系列的又一次翻转：前天的前缀缓存讲时间维度（<strong>别重算已算过的</strong>），今天讲内存维度（<strong>别供养不会被看的</strong>）。实验结论一句话：扔掉 88% 的 KV cache，模型成绩几乎不动——因为在注意力眼里，那 88% 的住户本来就在白吃白住。</p>
+
+    <h2>一、朴素解的崩塌：四个 token 救活整个流式推理</h2>
+
+    <p>直觉方案是滑动窗口：只保留最近 L 个 token 的 KV，扔最旧的——操作系统教科书第一章的 LRU。MIT 与 Apple 合作的 StreamingLLM（ICLR 2024）发现它崩得毫无预兆：窗口滑过序列开头的前几个 token 的那一瞬间，perplexity 从 5.4 直接跳到 <strong>5158</strong>，输出变成胡言乱语。不是渐变劣化，是悬崖。</p>
+
+    <p>崩因叫 <strong>attention sink（注意力沉没池）</strong>：模型把不成比例的注意力倾倒在前几个 token 上——通常是 BOS，一个纯粹的分隔符，零语义。修法便宜到荒谬：前 4 个 token 永久驻留 cache，加上滑动窗口。结果：perplexity 稳定在 5.40，与「理想无限缓存」完全一致；Llama-2、MPT、Falcon 可以稳定流式生成到 <strong>400 万 token</strong>（训练长度的上千倍），比滑窗重算基线快 <strong>22.2×</strong>，常数显存，零微调。</p>
+
+    <p>四个 token，约 2MB，撑起四百万 token 的流式推理。为什么是它们？</p>
+
+    <h2>二、softmax 是一场不许弃权的选举</h2>
+
+    <p>注意力权重要过 softmax——softmax 强制所有权重加和恰好等于 1。Evan Miller 给过一句精准的描述：这是 <em>a deafening democracy where abstention is disallowed</em>，一场<strong>不许弃权的喧嚣民主</strong>。当一个注意力头对当前内容没有话要说，它不能投空白票，必须把注意力放在某处。</p>
+
+    <p>于是模型在训练中学出了一个习惯：把无处安放的注意力，倒进第一个 token。它是最方便的「寄存处」——对所有后续位置可见，位置编号固定，永远不会被内容相关性抢走。后续研究（Gu et al., ICLR 2025）补齐了证据链：换掉 softmax（sigmoid/线性注意力，没有和为 1 的约束），沉没池<strong>完全不出现</strong>；prefix-LM 训练目标下，沉没池迁到前缀末尾；而沉没位置的 value 向量范数趋近于零——<strong>它被大量注意，但不传递任何信息</strong>。</p>
+
+    <p>另一条解释线来自「巨激活」研究（Sun et al. 2024）：模型在极少数通道上维持着 1000+ 量级的激活值（常规量级约 1），它们像偏置寄存器一样锚住注意力。Barbero 等人 2025 年的收束解释最有味道：沉没池是注意力头把自己<strong>关掉</strong>的方式——投给它的那部分注意力是 no-op，是「本次弃权」，是动态的深度门控。</p>
+
+    <p>所以第一个 token 不是因为重要而被保留，而是因为<strong>整个注意力记账系统拿它当资产负债表上的现金科目</strong>。扔掉它不是损失一点信息——是账本失衡，全盘崩溃。注意力最多的住户，恰恰是保安。</p>
+
+    <h2>三、保安之外：注意力是幂律分布的</h2>
+
+    <p>沉没池只是冰山一角。H2O（NeurIPS 2023）量出了整体分布：注意力矩阵 <strong>95% 以上是稀疏的</strong>，累积注意力分数服从<strong>幂律</strong>——极少数 token 吃掉绝大部分注意力。它们叫 heavy hitters（重击手），与 token 的共现频率强相关，而且跨解码步<strong>持续</strong>重要（Scissorhands 的「重要性持续性假设」）。</p>
+
+    <p>于是逐出策略自然浮现：保留「最近窗口 + 重击手」，其余全扔。实测 <strong>20% 的 KV 预算 ≈ 全量 KV 的性能</strong>。到 2024 年，预算进一步压缩：PyramidKV 把 12% 的预算做到了 LongBench 上与全量持平——它的改进是注意到注意力信息流呈<strong>金字塔漏斗</strong>：底层注意力散射（每个 token 都被均匀摸一下，多留点），高层聚焦到少数关键 token（少留够用），所以 KV 预算应该按层金字塔分配，而不是逐层均匀切。</p>
+
+    <h2>四、从「看历史」到「看未来」：逐出的情报升级</h2>
+
+    <p>上面所有方法都在看历史注意力统计。Quest（ICML 2024，MIT Han Lab）指出关键盲区：<strong>一个 token 重要与否取决于当前 query</strong>——同一份 KV，对不同问题的价值完全不同。这也是为什么历史统计类方法在「大海捞针」类任务上惨败（LongChat passkey、512 预算：H2O 准确率 3%、StreamingLLM 5%），而 Quest 拿到 100%。</p>
+
+    <p>Quest 的做法是字面意义的<strong>按需调页</strong>：全量 KV 留在主存，切成页；每页维护 Key 的逐通道 min/max 摘要（页元数据，相当于给 KV 建了张倒排索引）；decode 时用当前 query 估计每页的注意力上界，只把 Top-K 页加载进显存。自注意力算子最高提速约 7 倍，端到端延迟改善约 2.2 倍。</p>
+
+    <p>SnapKV 走的是另一条情报线：「模型生成时会看哪里」的模式高度稳定，而且这个模式可以从 <strong>prompt 尾部的观察窗</strong>（最近十几 token 的注意力分布）直接读出——标题起得很直白：<em>LLM Knows What You are Looking for Before Generation</em>。相当于用最近的引用串预测未来的引用串。16K 输入下生成提速 3.6×、可处理长度 16K→131K，单张 A100-80GB 跑到 380K 上下文。</p>
+
+    <p>DuoAttention（ICLR 2025）把粒度从 token 提升到 head：延续「检索头」研究（Wu et al. 2024）——只有一小撮注意力头真正做远距离取回，其余 head 基本只看近期和沉没池。于是给检索头保留全量 KV、给流头只留常数缓存，显存降 2.55×，单卡 A100 配量化撑到 <strong>330 万 token</strong>。注意它的方法论细节：head 的重要性不是按注意力分数分的（那会给保安发奖金），而是按「换成流式注意力后输出偏移多少」分的——<strong>行为差异，不是分数差异</strong>。</p>
+
+    <h2>五、四条轴：逐出之外的结构性方案</h2>
+
+    <p>管理 KV 的字节，其实有四条正交的轴，逐出只是其中之一：</p>
+
+    <table>
+        <tr><th>轴</th><th>代表</th><th>一句话</th></tr>
+        <tr><td>管理位置</td><td>PagedAttention / RadixAttention（昨天的主角）</td><td>存哪、跨请求怎么共享</td></tr>
+        <tr><td>管理保留</td><td>StreamingLLM / H2O / SnapKV / Quest</td><td>谁留下、谁被逐出</td></tr>
+        <tr><td>管理精度</td><td>KIVI（2-bit 不对称量化）</td><td>留着的每字节变便宜</td></tr>
+        <tr><td>管理表示</td><td>DeepSeek MLA（低秩 latent）</td><td>行李本身被压缩</td></tr>
+    </table>
+
+    <p>KIVI 的细节值得记一笔：KV 张量的离群值结构不对称——key 有<strong>固定离群通道</strong>，value 有<strong>离群 token</strong>——所以 2-bit 量化要 key 按通道、value 按 token 各走各的，免调优，峰值显存省 2.6 倍、batch 扩 4 倍、ppl 损失小于 0.1，已被 vLLM/TensorRT-LLM 家族采纳。而 MLA 更激进：在架构层把 KV 联合投影成单个低秩 latent（每层 576 个元素，用时现场重建各 head），宣传口径 KV 降 93.3%、吞吐 5.76×——诚实起见拆开说：这是对比旧款 DeepSeek 67B 的<strong>系统级</strong>数字（混着 MoE、FP8、6-bit KV），论文内同口径消融是 MHA 的 4–14%；但 DeepSeek-V3 每个token约 70KB 对比 Llama-3.1-405B 的 516KB，七倍差距是真实的，而且写进了模型本身。</p>
+
+    <h2>六、1968 年，Denning 早就把话说完了</h2>
+
+    <p>把时间拨回 1968 年。Denning 在 CACM 发表《The Working Set Model for Program Behavior》：程序的页面引用有<strong>局部性</strong>（locality 这个词就是 Belady 和 Denning 造的），任一时刻程序真正需要的，只是「过去 τ 次引用摸过的页面集合」——<strong>工作集</strong>。只要工作集驻留内存，程序满速运行；工作集装不下，每个程序都疯狂缺页、互相偷页，CPU 全程等磁盘——<strong>thrashing</strong>，吞吐悬崖式崩塌。</p>
+
+    <p>对照 KV cache，几乎逐条同构：</p>
+
+    <table>
+        <tr><th>操作系统（1968）</th><th>LLM 推理（2024）</th></tr>
+        <tr><td>工作集 W(t, τ)</td><td>沉没池 + 近窗 + 少数重击手</td></tr>
+        <tr><td>LRU / Belady 最优算法</td><td>滑窗（被证明不够）/ H2O 贪心近似 oracle</td></tr>
+        <tr><td>按需调页 + 页表元数据</td><td>Quest 的页 min/max + Top-K 加载</td></tr>
+        <tr><td>用近期引用串预测未来</td><td>SnapKV 的尾部观察窗</td></tr>
+        <tr><td>分层预算 / 页压缩</td><td>PyramidKV 层预算 / KIVI 2-bit</td></tr>
+        <tr><td>thrashing</td><td>perplexity 5158 的悬崖</td></tr>
+    </table>
+
+    <p>这也是本篇真正的结论所在：<strong>KV 逐出之所以能砍 88% 不掉点，不是因为工程聪明，而是因为注意力的引用串本身就有强局部性</strong>——时间局部性（近期 token 更受关注）加语义局部性（少数锚点 token 被反复关注）。模型的注意力有一套自己的工作集，而这套工作集远小于它的窗口。Atlas 的分页（1961）、BM25 的词法检索（1995）、Denning 的工作集（1968）——底层抽象的回收周期，再次以六十年为单位在 LLM 身上重演。</p>
+
+    <h2>七、诚实账：五条不写在 abstract 里的</h2>
+
+    <ul>
+        <li><strong>「matches full」有特定语境。</strong>都在特定预算 + LongBench 聚合分下成立；大海捞针类任务几乎无损（那本来就是检索头的主场），多跳、聚合、远距引用任务在激进预算下先崩。就算不扔，中间位置的注意力本来就弱（Lost in the Middle）——逐出只是把隐性浪费变成显性删除。</li>
+        <li><strong>400 万 token 的流式 ≠ 400 万 token 的记忆。</strong>滑出窗口的信息永久丢失，长程问答必败。StreamingLLM 论文自己写明：constant-memory stream is not an infinite context。</li>
+        <li><strong>沉没池污染一切「注意力 = 重要性」的代理。</strong>做 RAG 重排、可解释性、逐出预算时，先剥掉前 k 个 sink 位置的注意力再看分布，否则你的预算在给保安发绩效。</li>
+        <li><strong>数字要看方向。</strong>Quest 的 arXiv 摘要和项目页把 7.03× / 2.23× 两处互换过（组件提速 × 总延迟改善）——逻辑上只有一种方向成立。数字好得可疑时，先查量纲和守恒。</li>
+        <li><strong>生产分层落差。</strong>分页、前缀缓存、KV 量化（int8/fp8）已在 vLLM/SGLang 主线；查询感知逐出和层预算多在研究库和定制部署，开箱可用性要分开评估。</li>
+    </ul>
+
+    <h2>结语：只为注意力的工作集付费</h2>
+
+    <p>回到宿舍的比喻。128K 窗口是一栋 128,000 间房的宿舍，每间房按 token 收租，<strong>每个月都收</strong>——decode 的每一步都是一次收租。逐出研究做的事是查水表：物业发现 88% 的房间全年无人用水。真正常住的是：保安（沉没池，一间都不能少，但他的价值是记账不是信息）、最近搬进来的住户（近窗，时间局部性）、和几位被反复拜访的老住户（重击手，语义局部性）。这就是注意力的工作集——<strong>窗口从来不是记忆，只是缓存</strong>，而且是一套工作集远小于容量的缓存。</p>
+
+    <p>三天连起来看，「便宜路」的三块拼图完整了：前缀缓存说<strong>别重算</strong>（时间维），今天的逐出说<strong>别供养</strong>（内存维），外置索引说<strong>别进来</strong>（容量维，BM25/HNSW 那两篇）。三条路指向同一条定律：只为会被消费的数据付费。这条定律在 1968 年管页面，在 2026 年管 token。</p>
+
+    <p><strong>今天就能做的五件事：</strong></p>
+
+    <ol>
+        <li>自托管用户先把最便宜的一档吃满：vLLM/SGLang 开 KV cache 量化（int8/fp8），显存近乎翻倍，质量几乎不动——这是最粗粒度的「别供养」。</li>
+        <li>要压长上下文的，预算别均匀切：按层金字塔分配（底层多、高层少），上线前跑两档评测——大海捞针（乐观上界）+ 多跳/聚合（真实下界），只跑前者是自欺。</li>
+        <li>做 agent 记忆管线的，把「压缩/摘要」当显式逐出策略设计：你在选扔谁了，别用免费的 truncate；工作集外的事实给一个可寻址的家（文件/索引/状态机），需要时按需调页，而不是留在窗口里交租。</li>
+        <li>选模型时把 KV bytes/token 加进选型表：MLA 约 70KB vs Llama-3.1-405B 的 516KB，七倍差距直接决定长上下文的单价和最大并发。</li>
+        <li>任何用「注意力分数」做重要性代理的组件（重排、可解释、预算分配），先扣掉 sink 位置——被注意最多的 token，往往是最不该拿预算的那个。</li>
+    </ol>
+
+    <blockquote>主要来源：StreamingLLM (ICLR 2024)、H2O (NeurIPS 2023)、SnapKV (arXiv:2404.14469)、Quest (ICML 2024)、DuoAttention (ICLR 2025)、PyramidKV (arXiv:2406.02069)、KIVI (ICML 2024)、DeepSeek-V2 MLA (arXiv:2405.04434)、Gu et al. ICLR 2025、Sun et al. massive activations、Denning《The Working Set Model》CACM 1968。完整 18 源见探索笔记。</blockquote>
+
+    <div class="footer-nav"><a href="/index.html">← 返回首页</a> · <a href="/posts/skill-methodology-war-procedural-asset-2026-12.html">上一篇：谁拥有过程——33 万星的方法论与 34 万星的反方法论</a></div>
+</body>
+</html>
