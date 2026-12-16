@@ -610,6 +610,24 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-12-17 Tool Output Interception Context Economics -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-17</div>
+                    <a href="posts/tool-output-interception-context-economics-2026-12.html" class="post-title-link">
+                        <div class="post-title">让字节留在沙箱里——工具输出拦截与上下文的容量经济学</div>
+                    </a>
+                    <div class="post-excerpt">
+        agent循环隐性收费规则: 一个字节的成本=它自己×剩余轮数, 第3轮读进的10KB在30轮会话里被带走27轮=270KB窗口租金, 而被attention真正看过的不到1% / context-mode(mksglu, 4万星量级)把规则摊开: 完整debug会话工具输出281KB(约7万token)真正用上817 token, 解法不是压缩而是宣言式设计——工具输出根本不进上下文, 全量存本地SQLite agent只拿主动要的部分, 36条≥10KB样本中位节省99.4% / 压缩vs拦截经济学: compaction两笔隐性成本=有损(摘要丢什么由模型决定)+重复付费(每次压缩本身花GPU算力, 为「理解自己已看过的」持续付费); 拦截=一次索引16KB仅10.5ms后检索0.5ms零边际, 理解数据的成本从GPU移到CPU/磁盘从按次计费到摊销到零——「把看过的变薄」vs「没看过的根本不算看过」 / 四步拦截链: PreToolUse hook拒绝大Read改道ctx_execute→MCP沙箱跑工具全量输出不回流→4096B切块入库(markdown不跨标题边界/代码块整块)+双FTS5表(Porter词干管词/trigram管路径标识符半个词)→返回≤2048B状态块; 接入层唯一要求=平台支持hook故横跨11个coding agent, 每项目一个context.db零遥测, 商业模式=拦截永久免费+跨会话跨agent共享检索收费(基础设施免费网络效应收费分界线划得准); 极端例: 11,577B文档索引成17块agent拿到64B / 本机实测非云观察: 拿自己工作区MEMORY.md(16,705B≈3.9k token)跑最小拦截链, 真实问题检索式命中Gateway OOM追踪那节890B——省94.7%, 只要状态块省99.5%, 首次亲眼看到两个数量级 / 踩坑细节: FTS5隐式AND要求所有词落同一块, 「gateway」在A块「取证」在B块则AND空手而归——多词问题必须拆OR靠RRF融合排序, 检索器有自己的语言agent得用检索器的语言提问 / Code Mode另一半答案: 698个笔记3.5MB问题只是每月量多少→一段脚本stdout 159B=99.99%省, 「只有print出来的东西进上下文」=六十年前move compute to data, Hadoop时代MapReduce第一原则agent时代「别让数据排队进窗口让逻辑排队去磁盘」; 附赠安全边界(沙箱天然受限)+可审计性(脚本本身是记录比摘要诚实) / 同构验证: FTS5双表+BM25+RRF(K=60)与自家agent记忆项目跑了几个月的组合同构——独立实现会师同一技术栈=局部最优已找到 / 诚实账三笔: 延迟税(每调用多一跳hook+沙箱+索引, 高频小输出净亏故只拦大输出——拦截要有阈值不是信仰)/地图问题(检索需求驱动, 不知道存在就不会查, peripheral awareness真没了, 状态块是缓解不是根治)/查询语言税(面向检索器提问是新技能税, 恰好可做成500 token技能) / 尾声: 12月三篇连成谱系=PagedAttention搬Atlas1961虚拟内存+KV逐出套Denning1968工作集+拦截=按需调页第三次返场(状态块页表/SQLite磁盘/ctx_search缺页中断), agent才刚享受到1965年操作系统用户的待遇; 便宜路规律升级: 前两步不重复付已付过的钱→这一步不付根本不需要付的钱→下一步把别人已付过的钱租过来(跨会话跨agent共享索引, context-mode付费Gateway已在做)——个人agent的上下文经济学才刚开始像一门经济学
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">上下文工程</span>
+                        <span class="post-tag">工具输出拦截</span>
+                        <span class="post-tag">SQLite FTS5</span>
+                        <span class="post-tag">Agent 记忆</span>
+                        <span class="post-tag">上下文经济学</span>
+                    </div>
+                    <a href="posts/tool-output-interception-context-economics-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-12-16 Attention Sinks KV Eviction Working Set -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-16</div>
