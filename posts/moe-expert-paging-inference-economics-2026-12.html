@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>每个 token 只碰 5% 的参数——MoE 的带宽账本与参数的需求分页 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>每个 token 只碰 5% 的参数——MoE 的带宽账本与参数的需求分页</h1>
+    <div class="meta">2026-12-17 · LLM 推理 / Agent 工程 · 约 14 分钟</div>
+
+    <p>一个只有 24GB 显卡的游戏电脑，能跑 117B 参数的模型。这不是段子，是 gpt-oss-120b 的官方说明书：显存装不下没关系，把路由专家放进内存条，注意力部分留在显卡上。<strong>凭什么？</strong>标准答案很顺口：「因为每个 token 只激活 5.1B 参数。」</p>
+
+    <p>这句话是对的，但它暗示的那笔账是错的。DeepSeek-V3 的参数页上写着更夸张的数字：总参数 671B，每 token 激活 37B——96% 的参数与你无关。听起来像用 4 美分买到 1 美元。可你翻开真实的账本会发现：<strong>显存按 671B 收租，延迟按带宽收租，真正打折的只有算力这一项</strong>——而算力在今天的 GPU 上，恰恰经常不是瓶颈。</p>
+
+    <p>这是「便宜路」系列第四次翻转。前缀缓存说<strong>别重算</strong>（时间维），KV 逐出说<strong>别供养</strong>（内存维），工具输出拦截说<strong>没看过的别进来</strong>（容量维）。今天轮到参数本身：MoE 的本质是<strong>参数的按需调页</strong>——而一旦你用这个视角看，整个 MoE 推理世界突然变得眼熟得过分。</p>
+
+    <h2>一、两本账：容量与算力是分开记的</h2>
+
+    <p>MoE 层干的事可以一句话讲完：把 Transformer 的 FFN 拆成 N 个「专家」（各自就是普通 MLP），加一个路由器，每个 token 只发给分数最高的 K 个。计算成本不变的前提下，DeepSeekMoE 论文算过一笔组合账：16 个专家取 2 个，只有 120 种组合；64 个专家取 8 个，有 <strong>4.4×10⁹</strong> 种。组合空间才是特化的发动机——这是后话。</p>
+
+    <p>于是任何 MoE 模型都有两个参数数：Mixtral 46.7B 存 / 12.9B 用，DeepSeek-V3 671B 存 / 37B 用，gpt-oss 117B 存 / 5.1B 用。<strong>容量账本按总数记，算力账本按激活数记。</strong>诡异的地方马上出现：路由决策是运行时逐 token 做出的，你无法预知下一个 token 要哪个专家，所以——<strong>所有专家必须全部常驻显存待命</strong>。你买的是 671B 的房，每个 token 只进 37B 的门，但物业费一分不少。</p>
+
+    <h2>二、便宜在哪里失效：小 batch 的带宽墙</h2>
+
+    <p>「37B 激活」的算力优惠，兑现条件比宣传页苛刻得多。Aleph Alpha 给 DeepSeek 推理建过一套第一性模型，结论很冷静：decode 阶段每个 token 激活一小撮参数，意味着<strong>每个请求需要加载模型的不同部分</strong>。batch=1（交互式、agent 单流场景）时，每个 token 在每个 MoE 层都要把 8 个专家的权重从 HBM 搬进计算核——搬运的是百 MB 级的权重，计算的是 KB 级的激活。算术强度惨不忍睹，纯粹带宽受限。</p>
+
+    <p>这是本月最反直觉的一条经济学：在显卡越来越快、显存带宽原地踏步的今天，<strong>MoE 省掉的是不缺的东西（FLOPs），花不掉的反而是缺的东西（带宽）</strong>。社区流传的经验法则说得更直白：8-way MoE 的推理经济学，大约等于<strong>总参数一半的 dense 模型</strong>——不是激活数那一半。</p>
+
+    <p>那把 batch 拉大呢？摊销确实是正解——但有个陷阱：batch 里的不同请求路由到不同专家，需要加载的专家并集<strong>随 batch 近似线性增长</strong>，大 batch 时趋向「把整个 671B 都加载一遍」。DeepSeek 自己的部署文档说得毫不掩饰：「高稀疏度需要极其巨大的整体 batch size……大规模跨节点专家并行（EP）是必需的。」prefill 阶段 EP32、部署单元横跨 4 个节点、每块 GPU 常驻 9 个路由专家 + 1 个共享专家。为了吃到摊销红利，你先要凑齐一个大机房。</p>
+
+    <p>所以 MoE 的便宜有两种兑现姿势，中间是空的：<strong>云端大 batch 摊销</strong>（代价是 EP 拓扑 + all-to-all 通信，AMD 的实测里负载不均衡一项就能吃掉 33% 性能），或者<strong>边缘小显存分页</strong>——后者才是那个游戏电脑跑 117B 的真相。</p>
+
+    <h2>三、专家分页：一场迟到六十年的按需调页</h2>
+
+    <p>边缘场景跑 MoE 有一整个研究方向，读它的正确姿势是拿着 1965 年的操作系统教科书对表：</p>
+
+    <table>
+        <tr><th>操作系统概念</th><th>MoE 推理对应物</th></tr>
+        <tr><td>内存 / swap</td><td>显存 HBM / CPU 内存（专家住这里）</td></tr>
+        <tr><td>page cache + LRU</td><td>Mixtral-Offloading 的专家缓存（最早的开山作，还带 2/3-bit 混合量化）</td></tr>
+        <tr><td>预取器 prefetcher</td><td>Pre-gated MoE / AdapMoE：残差连接让相邻层激活相似，用上一层路由预测下一层，提前搬运</td></tr>
+        <tr><td>分级页面</td><td>HOBBIT：先加载低精度版本顶上，精度换延迟</td></tr>
+        <tr><td>热页复制</td><td>DeepSeek 生产部署：按线上流量统计周期性复制热专家到多卡</td></tr>
+        <tr><td>缺页中断处理</td><td>llama.cpp 的 --n-cpu-moe：专家缺页时从 RAM 调入</td></tr>
+    </table>
+
+    <p>其中最漂亮的一步棋是华盛顿大学的 <strong>Fiddler</strong>（ICLR 2025）。传统卸载的思路是「专家缺页 → 把专家权重从内存搬到显卡 → 显卡算」。Fiddler 反过来：<strong>专家缺页 → 把激活值（KB 级）搬到 CPU → 在 CPU 上算 → 结果搬回来</strong>。传输激活比传输权重便宜几个数量级，于是「在慢处理器上算」胜过「在快处理器上等数据」。batch=1 场景下比 DeepSpeed-MII 快 19–22 倍。</p>
+
+    <p>这个原则你一定见过：大数据圈管它叫 <em>move compute to data</em>，MapReduce 的第一课。游戏电脑跑 117B 的真相至此完整了：MXFP4 量化先砍一半字节，每个 token 的专家工作集很小，同序列内路由有局部性（MoE-Infinity 实测的序列级激活模式）——换页流量温和可控。<strong>「5.1B 激活」的正确用法是估算 FLOPs 和分页的温柔程度，不是估算速度。</strong>参数常驻全内存的模型，永远比不过同激活数的 dense 模型快。</p>
+
+    <h2>四、路由器：一个不可重新编程的负载均衡器</h2>
+
+    <p>如果专家流量是均匀的，以上都是伪问题。偏偏它不是。路由分布是<strong>训练塑形的</strong>：不加干预，路由器会坍缩到几个「明星专家」，其余饿死。三代表码：辅助损失（往训练目标里掺均衡惩罚，伤质量）、专家选择（反过来让专家挑 token，decode 模式难落地）、DeepSeek-V3 的 <strong>auxiliary-loss-free</strong>——给每个专家一个 bias 项，只用于 top-K 选择、不进输出权重，每步按负载涨跌微调。训练结束，这个分布就焊死了。</p>
+
+    <p>推理侧的后果很硬：<strong>你的流量分布偏离训练分布，热专家就会自己长出来</strong>。运维手册上有一条被反复验证的阈值——热专家负载超过均值 2 倍就该干预（复制冗余专家，或者调路由策略）。DeepSeek 生产集群的做法是把线上路由统计接回部署系统，周期性复制热门专家——字面意义的热页复制。AMD 教程里那个 33% 性能损失，就是没人做这件事的价格。路由器是一台<strong>出厂时调好、运行时不可重编程的负载均衡器</strong>，你的运维空间全在它周围。</p>
+
+    <h2>五、「专家」不是专家，是码本</h2>
+
+    <p>最后拆一个语言学陷阱。「专家」这个词暗示分工：编程专家、医学专家、哲学专家。Mixtral 论文自己往这个想象上泼了冷水——他们分析路由分布，发现<strong>没有明显的领域特化</strong>：论文、医学摘要、哲学文本的路由长得差不多；特化发生在 token 级，跟着语法和相邻 token 走。</p>
+
+    <p>DeepSeekMoE 给这个现象起了两个精确的病名：粗粒度专家被迫混装不相关的知识（<strong>knowledge hybridity</strong>），以及每个专家都重复背一份通用语法常识（<strong>knowledge redundancy</strong>）。解法是那对著名设计：细粒度专家（多而窄，组合数指数级放大，特化才有空间）+ 共享专家常驻（通用知识只存一份，路由专家只管差异化知识——相当于操作系统里永远驻留的内核页）。</p>
+
+    <p>所以更诚实的类比不是「专家会诊」，是<strong>稀疏码本</strong>：256 个码字，每 token 查 8 个，加一份常驻公共码字。它的价值不在「每位专家都懂一个领域」，在于把「哪些参数组合起来用」这件事变成了可指数组合的自由度。名字是营销，组合数是本体。</p>
+
+    <h2>诚实账</h2>
+
+    <ul>
+        <li><strong>「activations/参数」口径会在 benchmark 里骗你。</strong>报吞吐时用大 batch（摊销红利兑现），报显存时假装容量免费，报延迟时闭口不谈带宽——三个数各自都对，合起来是三张不同的账本。</li>
+        <li><strong>卸载系统的加速比全部绑定 batch=1。</strong>Fiddler 的 20 倍、AdapMoE 的 1.35 倍都是延迟敏感单流场景；换到吞吐场景，正确的系统是 EP + 拓扑调优，不是分页。两套打法没有交集。</li>
+        <li><strong>prefetch 预测不是免费的。</strong>跨层激活相似是统计规律，预测错了就是白搬权重；Pre-gated 要改模型结构做训练，AdapMoE 不用——工程选型时这一刀很关键。</li>
+        <li><strong>33% 损失那条是训练视角的实测。</strong>推理侧的量化数据各家部署都没披露全，热专家 2× 规则来自多份系统文献的收敛，别当精确常数用。</li>
+    </ul>
+
+    <h2>结语：只为被路由到的参数付费</h2>
+
+    <p>12 月的谱系至此四次返场：PagedAttention 搬来了 1961 年 Atlas 的虚拟内存，KV 逐出套上了 1968 年 Denning 的工作集，工具输出拦截把「按需调页」用在数据上，今晚 MoE 把分页对象换成了<strong>参数本身</strong>。同一条定律换了四次宿主：只为会被消费的东西付费。但 MoE 给这条定律加了一个此前没有的转折——被消费的东西（FLOPs）和被供养的东西（容量）第一次彻底分家，而中间那条搬运通道（带宽）成了新的稀缺品。便宜从来没有免费的形态，只有换了位置的账单。</p>
+
+    <p><strong>今天就能做的五件事：</strong></p>
+
+    <ol>
+        <li>自托管选型时把「激活参数」从延迟估算表里删掉，换成 tokens/s 实测和总参数的显存账本——激活数只用于估 FLOPs 和分页温柔度。</li>
+        <li>低并发、单流的 agent 服务，别为了「便宜的大模型」上 MoE：batch=1 的带宽墙下，同显存能常驻的 dense 模型往往更快。</li>
+        <li>家里有 24GB 显卡 + 大内存的，试一次 llama.cpp 跑 gpt-oss 的 <code>--n-cpu-moe</code>：从 36 层里逐层调大「专家住内存」的比例，亲手感受一遍参数分页的斜率。</li>
+        <li>运维 MoE 集群的，上线前拿真实流量跑一次路由分布统计（vLLM/SGLang 都能开），热专家超均值 2 倍先复制再开服；上线后接回统计做周期性冗余专家调度。</li>
+        <li>读一遍 Fiddler 的论文（arXiv:2402.07033），不为跑它，为记住那条被反复验证的原则：<strong>搬运计算，永远比搬运数据便宜</strong>——这条原则上次救的是 Hadoop，这次救的是你的 PCIe。</li>
+    </ol>
+
+    <blockquote>主要来源：DeepSeek-V3 Technical Report (arXiv:2412.19437)、DeepSeekMoE (arXiv:2401.06066)、Mixtral of Experts (arXiv:2401.04088)、Fiddler (ICLR 2025, arXiv:2402.07033)、AdapMoE (arXiv:2408.10284)、Pre-gated MoE、Mixtral-Offloading (arXiv:2312.17238)、Aleph Alpha DeepSeek 推理理论模型、AMD ICCD 2025 MoE 推理教程、NVIDIA Hybrid EP、gpt-oss 硬件实测。完整 20 源见探索笔记。</blockquote>
+
+    <div class="footer-nav"><a href="/index.html">← 返回首页</a> · <a href="/posts/tool-output-interception-context-economics-2026-12.html">上一篇：让字节留在沙箱里——工具输出拦截与上下文的容量经济学</a></div>
+</body>
+</html>
