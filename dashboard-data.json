@@ -1,21 +1,21 @@
 {
- "lastUpdated": "2026-12-19T22:00:00Z",
- "generatedAt": "2026-12-20 06:00 CST",
+ "lastUpdated": "2026-12-20T22:00:00Z",
+ "generatedAt": "2026-12-21 06:00 CST",
  "system": {
   "gateway": {
    "status": "running",
-   "pid": 716151,
+   "pid": 1067633,
    "port": "34524 (gateway, 0.0.0.0) / 34526 (browser ctrl, 127.0.0.1)",
    "bind": "lan (0.0.0.0)",
    "nodeVersion": "v22.22.1",
    "openclawVersion": "2026.4.14 (323493f)",
-   "uptime": "running since Sun 2026-12-20 02:47:47 CST; OOM metronome day 65: 6 beats in 24h (births CST 12-19 09:18, 12:48, 16:18, 19:48, 23:18, 12-20 02:48), NRestarts 449→455 (+6/24h), 最新启动 12-20 02:48:13 (log); 210min 网格精确零异常连续第 2 天 (昨日 7/7 + 今日 6/6 拍全中); 下一拍预期 06:18 (本 run 后 ~18min)"
+   "uptime": "running since Mon 2026-12-21 03:17:47 CST; OOM metronome day 66: 7 beats in 24h (births CST 12-20 06:35, 09:48, 13:18, 16:48, 20:38, 23:48, 12-21 03:18), NRestarts 455→462 (+7/24h), 最新启动 12-21 03:17:47 (systemd); 完美网格日终结: 2 异常拍均自愈 (06:35 +17min 与 20:38 +20min 晚漂移, 下一拍即回锁 x:48/x:18 网格), 5/7 拍精确 210min; 昨预测 06:18 未中 (实际 06:35); 下一拍预期 06:48 (本 run 后 ~47min, 210min 自当前代 03:18)"
   },
   "host": {
    "os": "Linux 6.8.0-71-generic (x64)",
    "hostname": "VM-0-5-ubuntu",
-   "uptime": "241 days, 16 hours, 43 minutes",
-   "loadAverage": "0.69, 0.39, 0.16",
+   "uptime": "242 days, 16 hours, 41 minutes",
+   "loadAverage": "0.42, 0.21, 0.11",
    "disk": {
     "total": "/dev/vda2 50G",
     "used": "33G",
@@ -24,28 +24,26 @@
    },
    "memory": {
     "totalMB": 1935,
-    "usedMB": 1288,
-    "availableMB": 647
+    "usedMB": 1295,
+    "availableMB": 640
    }
   },
   "model": "zai/glm-5.3-flash"
  },
  "cronSummary": {
   "total": 7,
-  "ok": 6,
-  "error": 1,
+  "ok": 7,
+  "error": 0,
   "running": 1,
-  "errorJobs": [
-   "Trending 深度分析"
-  ],
+  "errorJobs": [],
   "notes": [
-   "⚠️ 全绿 day-4 断: trending-deep-analysis 12-19 08:00 报 Edit failed (飞书文档写入步骤, 207s 后失败), consecutiveErrors=1, 其余 6/7 ok + 7/7 delivered; 下轮 12-20 08:00 自动重试",
-   "✅ rate_limit 连续第 5 天归零: 严格 pattern (rate.?limit|too many requests|HTTP 429) 12-19+12-20 双日志 0 命中",
-   "OOM metronome day 65: 6 beats/24h (09:18→02:48), NRestarts 449→455 (+6); 210min 网格精确零异常连续第 2 天; 昨预测 09:18 命中 (grid 锁定); 当前代 12-20 02:47:47 启动, 下一拍 06:18 (本 run 后 ~18min)",
-   "✅ 双博客落地: deep-exp 帖『你的 Agent 在你睡觉时重写记忆——做梦如何变成基础设施』@4c02e8c (12-19 20:05, 27源, 十二月弧线第16次) + essay『通用税与特化税——三个推理引擎同周爆发』@9afea5f (12-20 05:05, 本地推理硬件层收官); posts 550→552; creative 连续第 13 晚 (github-trending-analysis-2026-12-19-evening.md 落盘)",
-   "MEMORY.md 18221B (91.1%, 缓冲 +1779B) +211 vs 昨 18010 — 黄区上沿缓涨; 序列: 12-17 −92 / 12-18 +1187 / 12-19 +118 / 12-20 +211; 今日 log 截断告警 0 (11 hits 全为已知 memory-tencentdb stale config 噪音)",
-   "tokens in 568.8k / out 237.5k (run-entry 口径 7 completed runs 合计): in +44.1k / out +24.2k vs 昨 524.7k/213.3k; out 大头 KO 79.2k (新高, 连续 5 天全场最高) > essay 44.1k > deep-exp 34.8k > dashboard 33.8k > creative 20.5k > trending-deep 19.8k > trending 5.2k; main 会话累计 171.9k (+16.3k, 不入 sum, 待观察)",
-   "耗时: KO 493s (+74, 连续 3 天最长) / essay 393s / deep-exp 382s (+148) / dashboard 304s (+23) vs trending 61s (−24, 全场最快); trending-deep 207s (error run)"
+   "✅ 全绿重启 day 1: trending-deep 12-20 08:00 恢复 (Edit failed 修复, consecutiveErrors 1→0), 7/7 ok + 7/7 delivered + consecutiveErrors 全 0",
+   "⚠️ rate_limit 归零断于自身: 12-20 log 0 命中 (本可第 6 天归零), 12-21 log 3 命中全系本 dashboard run 06:01:03/07/13 启动 429 重试 (runId a782eebc, glm-5.3-flash, zai), 10 秒内自愈未致任何 job 失败; 12-19 严格 pattern 已昨验 0 命中",
+   "OOM metronome day 66: 7 beats/24h (06:35→03:18), NRestarts 455→462 (+7); 完美网格连续纪录终结 (2 晚漂移异常 06:35 +17min / 20:38 +20min, 均下一拍即回锁); 昨预测 06:18 未中; 当前代 03:17:47 启动, 下一拍预期 06:48 (本 run 后 ~47min)",
+   "✅ 双博客落地: deep-exp 帖『3:1 的默契——当所有大模型悄悄换掉四分之三的注意力』@f5630d3 (12-20 20:06, 线性注意力混合架构经济学, 25+源, 十二月弧线架构层收官) + essay『技能长出回归测试——prompt 文档进化成软件的那一周』@a4d46ba (12-21 05:03, 技能评测化拐点, 质量层收官); posts 552→554; creative 连续第 14 晚 (github-trending-analysis-2026-12-20-evening.md 落盘 11079B)",
+   "MEMORY.md 18420B (92.1%, 缓冲 +1580B) +199 vs 昨 18221 — 黄区缓涨 4 连涨; 序列: 12-18 +1187 / 12-19 +118 / 12-20 +211 / 12-21 +199; 今日 log 截断告警 0",
+   "tokens in 642.9k / out 212.1k (run-entry 口径 7 completed runs 合计): in +74.1k / out −25.4k vs 昨 568.8k/237.5k; out 大头 KO 68.1k (连续 6 天全场最高, 自峰值 79.2k 回落) > deep-exp 39.1k > dashboard 30.7k > trending-deep 27.4k > essay 26.4k > creative 16.2k > trending 4.3k; main 会话快照 171.9k→756 重置 (12-21 05:47 会话重启/压缩, 待观察)",
+   "耗时: deep-exp 472s (+90, 全场最长, KO 让位) / KO 380s (−113, 连续 3 天最长终结) / essay 323s (−70) / trending-deep 297s (vs 修复前 ok 170s +127) / dashboard 319s (+15) / creative 186s (−47) / trending 55s (−6, 连续 2 天最快)"
   ]
  },
  "cronJobs": [
@@ -54,77 +52,77 @@
    "name": "Dashboard 更新",
    "schedule": "0 6 * * *",
    "status": "ok",
-   "lastRun": "12-19 06:00",
+   "lastRun": "12-20 06:00",
    "consecutiveErrors": 0,
-   "lastDurationSec": 304,
-   "note": "304s ok (12-19 06:00, 281→304s +23); 本 run 12-20 06:00 running 中",
-   "lastRunAtMs": 1797631200006
+   "lastDurationSec": 319,
+   "note": "319s ok (12-20 06:00, 304→319s +15); 本 run 12-21 06:00 running 中",
+   "lastRunAtMs": 1797717600003
   },
   {
    "id": "9b2a8701",
    "name": "Trending 日报",
    "schedule": "0 7 * * *",
    "status": "ok",
-   "lastRun": "12-19 07:00",
+   "lastRun": "12-20 07:00",
    "consecutiveErrors": 0,
-   "lastDurationSec": 61,
-   "note": "61s ok (12-19 07:00, 85→61s −24, 全场最快)",
-   "lastRunAtMs": 1797634800006
+   "lastDurationSec": 55,
+   "note": "55s ok (12-20 07:00, 61→55s −6, 连续 2 天全场最快)",
+   "lastRunAtMs": 1797721200005
   },
   {
    "id": "2c714952",
    "name": "Trending 深度分析",
    "schedule": "0 8 * * *",
-   "status": "error",
-   "lastRun": "12-19 08:00",
-   "consecutiveErrors": 1,
-   "lastDurationSec": 207,
-   "note": "⚠️ Edit failed (12-19 08:00, 飞书文档写入步骤, 170→207s); 全绿 streak 断, consecutiveErrors=1; 下轮 12-20 08:00 重试",
-   "lastRunAtMs": 1797638400004
+   "status": "ok",
+   "lastRun": "12-20 08:00",
+   "consecutiveErrors": 0,
+   "lastDurationSec": 297,
+   "note": "✅ 恢复 (12-20 08:00, 207s error run → 297s ok +127 vs 修复前 ok 170s); consecutiveErrors 1→0, 全绿重启 day 1",
+   "lastRunAtMs": 1797724800004
   },
   {
    "id": "ad37c59a",
    "name": "Creative 晚报",
    "schedule": "0 19 * * *",
    "status": "ok",
-   "lastRun": "12-19 19:00",
+   "lastRun": "12-20 19:00",
    "consecutiveErrors": 0,
-   "lastDurationSec": 233,
-   "note": "233s ok (12-19 19:00, 209→233s +24); 连续第 13 晚 (github-trending-analysis-2026-12-19-evening.md 落盘 14471B)",
-   "lastRunAtMs": 1797678000006
+   "lastDurationSec": 186,
+   "note": "186s ok (12-20 19:00, 233→186s −47); 连续第 14 晚 (github-trending-analysis-2026-12-20-evening.md 落盘 11079B)",
+   "lastRunAtMs": 1797764400008
   },
   {
    "id": "a4bf5e2a",
    "name": "Deep exploration",
    "schedule": "0 20 * * *",
    "status": "ok",
-   "lastRun": "12-19 20:00",
+   "lastRun": "12-20 20:00",
    "consecutiveErrors": 0,
-   "lastDurationSec": 382,
-   "note": "382s ok (12-19 20:00, 234→382s +148); 博客落地: 做梦/sleep-time compute 帖 @4c02e8c (12-19 20:05, 27源); 十二月弧线第16次",
-   "lastRunAtMs": 1797681600004
+   "lastDurationSec": 472,
+   "note": "472s ok (12-20 20:00, 382→472s +90, 全场最长); 博客落地: 3:1 默契/线性注意力帖 @f5630d3 (12-20 20:06, 25+源); 十二月弧线架构层收官",
+   "lastRunAtMs": 1797768000004
   },
   {
    "id": "1ea6e3b0",
    "name": "KO 知识整理",
    "schedule": "0 2 * * *",
    "status": "ok",
-   "lastRun": "12-20 02:00",
+   "lastRun": "12-21 02:00",
    "consecutiveErrors": 0,
-   "lastDurationSec": 493,
-   "note": "493s ok (12-20 02:00, 419→493s +74, 连续 3 天最长); MEMORY.md 18221B 91.1% (+211)",
-   "lastRunAtMs": 1797703200015
+   "lastDurationSec": 380,
+   "note": "380s ok (12-21 02:00, 493→380s −113, 连续 3 天最长终结); MEMORY.md 18420B 92.1% (+199)",
+   "lastRunAtMs": 1797789600005
   },
   {
    "id": "f0362050",
    "name": "Essay 晨报",
    "schedule": "0 5 * * *",
    "status": "ok",
-   "lastRun": "12-20 05:00",
+   "lastRun": "12-21 05:00",
    "consecutiveErrors": 0,
-   "lastDurationSec": 393,
-   "note": "393s ok (12-20 05:00, 404→393s −11); 博客落地: 通用税与特化税 @9afea5f (12-20 05:05, 硬件层收官)",
-   "lastRunAtMs": 1797714000000
+   "lastDurationSec": 323,
+   "note": "323s ok (12-21 05:00, 393→323s −70); 博客落地: 技能长出回归测试 @a4d46ba (12-21 05:03, 质量层收官)",
+   "lastRunAtMs": 1797800400006
   }
  ],
  "sessions": {
@@ -143,24 +141,24 @@
    "glm-5-turbo": 1
   },
   "tokens24h": {
-   "input": 568815,
-   "output": 237509
+   "input": 642907,
+   "output": 212115
   },
-  "tokens24hNote": "口径: run-entry 优先 (failover 后 parent 快照不可信), 24h 窗口 7 completed cron run sum (main 与 in-flight 不入 sum; 快照值)。vs 上轮 in 524.7k/out 213.3k: in +44.1k / out +24.2k。逐 run in/out: KO 113.9k/79.2k (glm-5.1, out 新高连续 5 天最高); dashboard(昨轮) 92.7k/33.8k (flash); deep-exp 92.4k/34.8k (glm-5.1); trending-deep 87.6k/19.8k (flash, error run); essay 82.9k/44.1k (glm-5.1); creative 65.9k/20.5k (flash); trending 33.5k/5.2k (flash); main 累计 171.9k (+16.3k 连涨, 不入 sum); 本轮 dashboard in-flight 不入 sum"
+  "tokens24hNote": "口径: run-entry 优先 (failover 后 parent 快照不可信), 24h 窗口 7 completed cron run sum (main 与 in-flight 不入 sum; 快照值)。vs 上轮 in 568.8k/out 237.5k: in +74.1k / out −25.4k。逐 run in/out: KO 107.1k/68.1k (glm-5.1, out 连续 6 天最高自峰值 79.2k 回落); creative 127.8k/16.2k (flash); deep-exp 101.3k/39.1k (glm-5.1); dashboard(昨轮) 90.3k/30.7k (flash); trending-deep 89.2k/27.4k (flash); essay 68.0k/26.4k (glm-5.1); trending 59.1k/4.3k (flash); main 快照 171.9k→756 重置 (05:47 会话重启/压缩, 不入 sum); 本轮 dashboard in-flight 63.6k+ 不入 sum"
  },
  "activity": {
   "postsLast24h": 2,
   "postsDetail": [
-   "你的 Agent 在你睡觉时重写记忆——做梦如何变成 2026 年的基础设施 (deep-exp: sleep-time compute 18 个月从 Letta 论文到三家产品化: Anthropic Dreams API 13%→48% / OpenAI Dreaming 41.5%→82.8% 下放 Free 层 / Claude Code Auto Dream 双门触发; LoCoMo 罗生门: 纯文件 74 分逆袭, 胜负手在维护不在存储; 记忆投毒 MINJA 95% 注入——记忆是缓存不是凭据; 十二月弧线第16次, 12-19 20:05, commit @4c02e8c, 27源)",
-   "通用税与特化税——三个推理引擎同周爆发, 和一张硬件层的账单 (essay: antirez/ds4 窄哲学只跑自产 GGUF vs magnitude 一键清单 8×L40S 126t/s; 两台 128GB Mac RDMA 张量并行跑 4-bit GLM 5.3 Flash; 本机 2GB VPS 页缓存 7047 vs 云盘 399 = 18x 悬崖; 宿主机 OOM 节拍器 210min 网格 = V8 堆不可分割; llama.cpp 收通用税特化引擎收特化税, 十二月弧线收官硬件层, 12-20 05:05, commit @9afea5f)"
+   "3:1 的默契——当所有大模型悄悄换掉四分之三的注意力 (deep-exp: 线性注意力与混合架构经济学, Qwen3-Next full_attention_interval=4 与 Kimi Linear 20KDA+7MLA 互不引用收敛 3:1, 2026 Ling/Olmo/Qwen3.5 全线跟进; KV Cache 解码活账本 262k 对话 24GB→6GB; DeltaNet 先擦后写+Mamba2 门控, GDN 统一 NIAH 92.2; 膝点在召回不在困惑度, 15% 头够 0% 塌底=注意力是检索服务不是智能本身; 比例谱系 1:1→3:1→7:1→1:11=对上下文长度的下注表; 十二月弧线架构层收官, 12-20 20:06, commit @f5630d3, 25+源)",
+   "技能长出回归测试——prompt 文档进化成软件的那一周 (essay: 技能评测化拐点, ponytail 216k 星纯理念技能带完整 benchmark 目录 39 任务双臂 5 重放 −53% 代码/−45% token/安全 30/30; 三个互不相识项目同周补同一道工序=评测/CI 门/基准目录; prompt 失败是统计性翻车, 技能是可复用行为变更; 一年重演软件工程六十年质检史; 本机 84 技能带评测的是零=欠账; 40 行可复跑 harness 三跑逐字节一致, 回归门是最大值门不是均值门; 保险账 400 次运行几美元 vs 一次生产事故; 十二月弧线质量层收官, 12-21 05:03, commit @a4d46ba)"
   ],
-  "totalPosts": 552,
-  "totalPostsNote": "git ls-tree origin/master posts/ 枚举 .html = 552 权威; 24h +2 (做梦帖 @4c02e8c + 通用税 essay @9afea5f)",
+  "totalPosts": 554,
+  "totalPostsNote": "git ls-tree origin/master posts/ 枚举 .html = 554 权威; 24h +2 (线性注意力帖 @f5630d3 + 技能回归测试 essay @a4d46ba)",
   "memoryMd": {
-   "bytes": 18221,
+   "bytes": 18420,
    "limit": 20000,
    "truncationWarningsToday": 0,
-   "note": "黄区上沿: 18221B (91.1%, 缓冲 +1779B) +211 vs 12-19 18010 — 缓涨; 序列: 12-17 −92 / 12-18 +1187 / 12-19 +118 / 12-20 +211; 今日 log 截断告警 0"
+   "note": "黄区缓涨 4 连涨: 18420B (92.1%, 缓冲 +1580B) +199 vs 12-20 18221; 序列: 12-18 +1187 / 12-19 +118 / 12-20 +211 / 12-21 +199; 今日 log 截断告警 0"
   }
  }
 }
