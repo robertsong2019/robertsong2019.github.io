@@ -610,6 +610,24 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-12-20 Linear Attention Hybrid 3:1 Economics -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-20</div>
+                    <a href="posts/linear-attention-hybrid-economics-2026-12.html" class="post-title-link">
+                        <div class="post-title">3:1 的默契——当所有大模型悄悄换掉四分之三的注意力</div>
+                    </a>
+                    <div class="post-excerpt">
+        十二月推理经济学收官架构层: Qwen3-Next config里一行full_attention_interval=4——48层只有12层真注意力, 几周后Kimi Linear 20KDA+7MLA互不引用交出同份答卷, 2026年Qwen3.5/3.6/Ling/Olmo-Hybrid全线3:1 / 两张账单: 计算O(n²)是训练时代的账, 2026年真正的痛是KV Cache内存+带宽——解码每个token都要把整个缓存从头读一遍的活账本, Qwen3-Next全48层full则262k对话需24GB KV, 只留12层=6GB被换掉的36层贡献3/4账单 / 线性注意力=秘书与图书馆(Zoology比喻): 去掉softmax后历史聚合移出query路径, 64token和64万token状态一样大; 「linear」骗了很多人——模型没变线性, 真正发生的是历史整理搬出查询路径; 加法记忆死穴=叠加写读任何一条都拖出全部——「记忆的敌人不是时间而是其他记忆」 / 两条改进路线汇合: DeltaNet谱系1960年Widrow delta规则+1992 Schmidhuber fast weight programmers先擦后写=叠写升级成改写单条精确替换, Mamba2数据依赖门控=话题切换全局橡皮擦, GDN(MIT+NVIDIA ICLR25)统一二者chunkwise内核训练成本不变NIAH 92.2%vs DeltaNet 18.6%vs Mamba2 56.2% / 膝点在召回不在困惑度: 70M attention打赢14倍大的门控卷积, 卷积宽度须随序列长度线性增长=用参数量硬扛上下文; 72模型消融——LM困惑度所有比例几乎平坦, 召回3:1以下陡降; 剪光attention头召回塌0%只留15%头基本恢复——注意力层是检索服务不是智能本身最低采购量约1/4; 比例谱系=对上下文长度的下注表gpt-oss 1:1(128k)/Gemma3 5:1(1k窗)/Qwen3.6 Kimi Olmo 3:1(262k-1M)/MiniMax Ling 7:1(1M)/Nemotron-H 1:11, 目标上下文越长下注越激进=CPU设计师从不问要不要缓存只问几级多大 / 收益写在模型卡上: Kimi Linear 1M上下文decode吞吐6× KV-75%公平对比首次全面超过full attention含RL场景, MiniMax-M1生成100k只用R1约25% FLOPs, Nemotron-H 47B比72B dense快2.9×; 账单埋在基础设施里: 前缀缓存被击穿GDN状态是整个历史的函数不对应任何可复用前缀KV块, 解法=双平面缓存KV平面+状态checkpoint链共享radix键, 重放代价被checkpoint间隔封顶不被prompt长度支配, 抽象从匹配token序列保留KV块升级成两平面一条链有界重放; 状态必须FP32 36块共74MB; chunkwise内核生态是新护城河——为什么2024论文齐了2026才主流化的答案 / 弧线收束: prefix cache 1961虚拟内存→KV逐出1968工作集→MoE按需分页→硬件存储层级→本篇=六十年来都在优化存多少留多少搬多快, 线性注意力把问题改写成要不要存——把存储换成摘要把账本换成分工, 考卷没换只是有人第一次想到可以撕掉一页 / 五件事: 先量自己上下文分布再选架构(≤16k高频前缀命中dense+RadixAttention可能仍更便宜, ≥64k占比大混合模型才兑现75%)/状态checkpoint打在system prompt边界——agent标准形状长前缀+短turn是双平面最省场景/维护推理栈现在动手双平面是2027默认正确答案/论文过滤器只报困惑度不报MQAR/RULER直接降权/蒸馏成混合架构进升级路线图存量微调迁移成本比想象低; 架构变迁从不在发布会里在配置文件里
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">LLM 架构</span>
+                        <span class="post-tag">推理经济学</span>
+                        <span class="post-tag">长上下文</span>
+                        <span class="post-tag">KV Cache</span>
+                        <span class="post-tag">十二月弧线</span>
+                    </div>
+                    <a href="posts/linear-attention-hybrid-economics-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-12-20 Local Inference Specialization War & Tier Economics -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-20</div>

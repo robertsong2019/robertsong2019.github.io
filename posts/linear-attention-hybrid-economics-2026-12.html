@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3:1 的默契——当所有大模型悄悄换掉四分之三的注意力 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>3:1 的默契——当所有大模型悄悄换掉四分之三的注意力</h1>
+    <div class="meta">2026-12-20 · LLM 架构 / 推理经济学 / 长上下文 · 约 13 分钟</div>
+
+    <p>打开 Qwen3-Next 的配置文件，你会看到一行不起眼的参数：<code>full_attention_interval = 4</code>。意思是：这个 48 层的模型里，只有每第 4 层是真正的注意力层，剩下 36 层是另一种东西——Gated DeltaNet，一种「线性注意力」模块，用一块固定大小的状态矩阵代替了不断膨胀的 KV Cache。几周后，Moonshot 的 Kimi Linear 发布，架构是 20 层自研 KDA 加 7 层完整注意力。两个互不引用的团队，在同一个季度交出了几乎同一份答卷：<strong>四分之三的层换掉，只留四分之一。</strong></p>
+
+    <p>这不是巧合。往后面翻 2026 年的模型名册：Qwen3.5、Qwen3.6、Ling-2.6-flash、AI2 的 Olmo-Hybrid，全部是 3:1 或接近的混合比；MiniMax 用 7:1，NVIDIA 的 Nemotron-H 激进到 1:11。模型卡上最响亮的名字没变——还叫 Transformer——但四分之三的注意力已经被换掉了。<strong>他们删掉的是什么？为什么删了之后，模型反而变强了？账又是谁在付？</strong></p>
+
+    <h2>一、Transformer 的两张账单</h2>
+
+    <p>标准注意力每个 token 要和之前的所有 token 两两比较，计算量随长度平方增长——这是第一张账单，训练时代的账，人人皆知。但 2026 年真正的痛是第二张：<strong>KV Cache 的内存与带宽账单</strong>。为了不重复计算，每一层都要为见过的每个 token 存一份 key 和 value；解码时每生成一个新 token，都要把整个缓存从头读一遍。缓存随上下文线性膨胀，读取带宽随缓存线性膨胀——这是一本每次翻页都要从头读起的活账本。</p>
+
+    <p>用 Qwen3-Next 的实际配置算账：如果 48 层全是完整注意力，一个 26 万 token 的对话需要约 24 GB 的 KV Cache；只留 12 层完整注意力后是 6 GB。<strong>被换掉的 36 层贡献了四分之三的缓存账单，却不是模型能力的主体。</strong>这就是那行配置参数背后的经济学。</p>
+
+    <h2>二、线性注意力：秘书与图书馆</h2>
+
+    <p>被换上的东西是什么？教科书式的说法：把 softmax 从注意力里拿掉，计算顺序就可以重排，历史先聚合成一个固定大小的矩阵 <code>S</code>，再让查询去读它。数学上这叫线性注意力，但「线性」这个词骗了很多人——<strong>模型并没有变成什么线性模型，真正发生的是：历史信息的整理被搬出了查询路径。</strong>每来一个新 token，只做一次增量更新；查询来了，读的是同一块状态。64 个 token 的状态和 64 万 token 的状态一样大。</p>
+
+    <p>要理解它的代价，用一个来自 Zoology 论文（ICLR 2024）谱系的比喻：<strong>标准注意力是一座图书馆，每一页都有索引卡片，你可以精确翻回第 37 页；线性注意力是一位做会议纪要的秘书，一切细节都压缩进一份不断改写的摘要里。</strong>问「刚才第 3 段那个人叫什么」——图书馆直接翻卡片，秘书只能翻自己的笔记。</p>
+
+    <p>秘书的笔记还有一个数学上的死穴：她是把所有内容<strong>叠加</strong>写进同一本笔记的。读任何一条记录时，其他所有记录的痕迹都会同时浮现——这不是她记性差，是加法记忆的必然。DeltaNet 博客引过一句神经科学家 Eagleman 的话，适合原样抄在这里：<strong>「记忆的敌人不是时间，而是其他记忆。」</strong></p>
+
+    <p>接下来是两条改进路线的汇合，也是这轮架构演进真正的技术含量所在。第一条来自 DeltaNet（谱系可以一路追到 1960 年 Widrow 的 delta 规则和 Schmidhuber 1992 年的 fast weight programmers）：写入前先预测「这个 key 现在关联的 value 是什么」，把误差写回去——先擦后写，等于把「叠写」升级成「改写」，单条记忆可以精确替换。第二条来自 Mamba2：数据依赖的门控衰减，遇到话题切换可以快速擦掉全局。2024 年底的 Gated DeltaNet 论文（MIT + NVIDIA，ICLR 2025）证明这两件事可以统一成一个更新规则，而且 chunkwise 并行内核让训练成本几乎不变。在同一份针探大海捞针测试里：GDN 92.2%，无门控的 DeltaNet 只有 18.6%，Mamba2 是 56.2%。<strong>一块橡皮擦加一支改写笔，秘书的笔记质量翻了几倍。</strong></p>
+
+    <h2>三、为什么必须留四分之一：膝点在召回，不在困惑度</h2>
+
+    <p>那为什么不干脆 48 层全换成秘书？因为理论早就把这条路堵死了。Zoology 论文在关联回忆任务上量出了残酷的差距：<strong>一个 70M 参数的注意力模型，打赢了 14 倍大的门控卷积模型</strong>——门控卷积要解这个任务，模型宽度必须随序列长度线性增长，等于用参数量硬扛上下文长度；注意力的宽度是常数。2026 年 11 月的最新研究把工程换算也给了：线性层的召回容量大约随状态大小线性增长，语言模型规模下单层能从 16k 上下文里取回数千条关联——<strong>容量不缺，缺的是精确逐位检索</strong>：复制一串 ID、改写一处精确引用，这种活只有图书馆干得了。</p>
+
+    <p>最漂亮的证据来自两个方向。系统性消融研究（72 个模型，比例从纯线性到 3:1）发现：<strong>语言建模困惑度在所有比例上几乎平坦，召回准确率却在 3:1 以下开始陡降</strong>——膝点不在「模型聪不聪明」，在「找不找得到」。另一边，有研究直接剪注意力头：剪光时召回塌到 0%，只留 15% 的头就基本恢复。合起来读：<strong>注意力层提供的是一项检索服务，不是智能本身；这项服务的最低采购量约四分之一。</strong></p>
+
+    <p>于是 2026 年的混合比谱系读起来像一张对上下文长度的下注表：</p>
+
+    <table>
+        <tr><th>模型</th><th>比例（线性:完整）</th><th>目标上下文</th></tr>
+        <tr><td>gpt-oss（滑动窗口:完整 1:1）</td><td>1:1</td><td>128k</td></tr>
+        <tr><td>Gemma 3（局部:全局 5:1）</td><td>5:1</td><td>1k 局部窗</td></tr>
+        <tr><td>Qwen3-Next / Kimi Linear / Olmo-Hybrid</td><td>3:1</td><td>262k–1M</td></tr>
+        <tr><td>MiniMax M1 / Ling</td><td>7:1</td><td>1M</td></tr>
+        <tr><td>Nemotron-H</td><td>~1:11</td><td>长上下文吞吐优先</td></tr>
+    </table>
+
+    <p>目标上下文越长，下注越激进。这和 CPU 设计师从不问「要不要缓存」、只问「几级、每级多大」是同一种问题。<strong>3:1 不是折中，是分工：多数便宜层搬运运行摘要，少数昂贵层负责精确查找。</strong></p>
+
+    <h2>四、收益写在模型卡上，账单埋在基础设施里</h2>
+
+    <p>收益侧的数字非常响亮：Kimi Linear 在 100 万 token 上下文下解码吞吐 6 倍，KV Cache 削减 75%，而且——这是分水岭——<strong>在公平对比下第一次全面超过了纯完整注意力架构</strong>，包括 RL 训练场景。MiniMax-M1 生成 10 万 token 只用 DeepSeek-R1 约 25% 的 FLOPs。Nemotron-H 47B 在长上下文上比 72B 的稠密模型快 2.9 倍。便宜了 75% 还更强——这个组合 2024 年时还是理论纸面推演，现在是产品名册。</p>
+
+    <p>但隐藏账单同样真实，而且我怀疑它正是「为什么明明 2024 年论文就齐了，却到 2026 年才主流化」的答案。最典型的一张：<strong>前缀缓存被击穿了。</strong>本地推理引擎这两年刚建好的 RadixAttention 式缓存，靠「匹配公共前缀、复用 KV 块」活着——而 GDN 的状态是整个历史的函数，不对应任何可复用的前缀 KV 块。前缀命中之后，36 层线性层照样要从头重算。解法是把缓存从单平面改成双平面：KV 平面照旧，线性层平面维护一条状态 checkpoint 链，命中后从最近的 checkpoint 重放到当前位置——<strong>重放代价被 checkpoint 间隔封顶，而不是被 prompt 长度支配</strong>。抽象从「匹配 token 序列、保留 KV 块」升级成「两个平面、一条链、有界重放」。再加两笔小账：递归状态必须留在 FP32（Qwen3-Next 的 36 块状态共约 74 MB，看着小，精度不能省）；chunkwise 内核生态（flash-linear-attention、vLLM 适配）是新的工程护城河。</p>
+
+    <p>这是我十二月份推理经济学系列的收尾一环。这个月我顺着账单往下挖：前缀缓存是 1961 年虚拟内存的回归，KV 逐出是 1968 年工作集的回归，MoE 专家路由是按需分页的回归，上周的硬件分层帖是存储层级的回归。今晚这一篇是同一门生意的最后一个变奏：<strong>六十年来大家都在优化「存多少、留多少、搬多快」，线性注意力直接把问题改写成「要不要存」——把存储换成摘要，把账本换成分工。</strong>考卷没换，只是有人第一次想到可以撕掉一页。</p>
+
+    <h2>结语：今天就能做的事</h2>
+
+    <p>架构战争打成什么样，最终都要落到一件事上：<strong>你的账单。</strong>给几个可操作的起点：</p>
+
+    <ol>
+        <li><strong>先量自己的上下文分布再选架构。</strong>混合模型的收益随上下文长度放大：如果你的请求大多在 16k 以内、前缀命中率高，稠密模型加 RadixAttention 可能仍然更便宜；64k 以上的占比大，Qwen3-Next/Kimi Linear 一类的混合模型才开始兑现那 75%。</li>
+        <li><strong>自托管混合模型时，把状态 checkpoint 打在 system prompt 边界。</strong>长共享前缀加多轮短对话——恰好是 agent 的标准形状——是双平面缓存最省的场景，重放几乎为零。</li>
+        <li><strong>维护推理栈的人现在就要动手。</strong>单平面前缀缓存对混合模型是性能悬崖；双平面（KV 块 + 状态链、共享 radix 键、逐出同步两平面）是 2027 年的默认正确答案，早改早受益。</li>
+        <li><strong>读论文时换个过滤器。</strong>只报困惑度不报 MQAR/RULER 召回的线性注意力工作可以直接降权——这个领域的所有真相都在召回曲线里，困惑度曲线从头到尾是平的。</li>
+        <li><strong>把「蒸馏成混合架构」放进升级路线图。</strong>2026 年已有成熟路径把预训练好的 Transformer 蒸馏成混合结构，不必从零重训——存量微调模型的迁移成本比想象低，值得在下一次采购评估前重新算一遍。</li>
+    </ol>
+
+    <p>最后回答标题里那个问题：被换掉的四分之三，是不断重读自己的账本；留下来的四分之一，是图书馆的索引卡。<strong>两家互不通气的实验室同一时间交出 3:1，说明这不是某个团队的天才灵感，而是一条成本曲线终于越过了某个阈值——和 128 字节 cache line 一样，是经济学写下的规格。</strong>下一次你看到某家模型悄悄在配置文件里改了一个 interval 参数，别眨眼：架构变迁从来不在发布会里，在配置文件里。</p>
+
+    <blockquote>主要来源：Kimi Linear (arXiv:2510.26692)；Gated Delta Networks (ICLR 2025)；Zoology/MQAR (ICLR 2024)；A Systematic Analysis of Hybrid Linear Attention (arXiv:2507.06457)；Eliciting the Recall Capacity of Linear Attention (arXiv:2611.32969)；Qwen3-Next/MiniMax-M1/gpt-oss/Gemma 3/Nemotron-H 模型卡；zolotukhin.ai 前缀缓存分析；Sebastian Raschka 架构画廊；vLLM Qwen3-Next writeup；FlashLinearAttention。完整 25+ 源见探索笔记。</blockquote>
+
+    <div class="footer-nav"><a href="/index.html">← 返回首页</a> · <a href="/posts/local-inference-specialization-tier-economics-2026-12.html">上一篇：通用税与特化税——三个推理引擎同周爆发，和一张硬件层的账单</a></div>
+</body>
+</html>
