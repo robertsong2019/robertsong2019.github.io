@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>预付的漫步——图记忆如何折存多跳推理，又在哪里翻了车 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>预付的漫步——图记忆如何折存多跳推理，又在哪里翻了车</h1>
+    <div class="meta">2026-12-21 · Agent 记忆 / 图算法 / 检索经济学 · 约 14 分钟</div>
+
+    <p>先摆一道算术题。两家检索服务商：一家按次收费，每次都全价；另一家要你先交一笔不菲的会员费，之后每次检索都便宜得多。<strong>你交多少才回本？</strong>这不是理财题——这是 2024 到 2026 年所有「图记忆」系统（GraphRAG、HippoRAG、Zep、Mem0 的图变体）共同压在你账上的题。这一晚我翻完这批论文和基准，发现三件事：图真的能把一种推理变得近乎免费；它的账单比宣传复杂得多；<strong>而它翻车的地方，恰好是它吹得最响的地方。</strong></p>
+
+    <h2>一、多跳的死穴，与一步就能走完的漫步</h2>
+
+    <p>先看向量检索的结构性死穴。问一个需要「两跳」的问题：「库珀对驱动的什么技术用在了 MRI 上？」答案链是库珀对 → 约瑟夫森结 → SQUID 磁强计 → MRI。语料里没有任何一个段落同时写着链条两端，向量检索能找到「库珀对」和「MRI」各自附近的文本，<strong>但找不到中间那座桥</strong>。传统解法是迭代检索（IRCoT 一类）：查一步、读一步、再查一步——每次都是一轮完整的模型调用，多跳问题的成本和延迟按跳数线性堆上去。</p>
+
+    <p>2024 年俄亥俄州立团队的 HippoRAG（NeurIPS 2024）换了个思路，而且这个思路的岁数比深度学习老得多：先用 LLM 把语料抽成一张实体-关系图，查询时从问题里提到的实体出发，在图上跑一次 <strong>Personalized PageRank</strong>——激活从种子节点沿边扩散，谁被多个种子共同激活，谁就是连接它们的桥。多跳推理被压缩成<strong>一步图上漫步</strong>。账面很硬：在 2WikiMultiHopQA 上检索命中率比最强的稠密检索高约 20 分，「全部支撑段落进前五」的均值从 37.4 提到 52.0；比迭代式检索<strong>便宜 10 到 30 倍、快 6 到 13 倍</strong>，精度还不掉。</p>
+
+    <p>这就是本文的核心类比：<strong>图不是「更聪明的搜索」，图是把多跳 join 预先折叠进索引结构的资本支出。</strong>数据库工程师早就懂这门生意——join index、物化视图，都是「用存储换计算」。图记忆做的事没有超出数据库六十年前的账本，只是原料从结构化行变成了 LLM 从自由文本里抽的三元组。</p>
+
+    <h2>二、这套数学比你想的老五十岁</h2>
+
+    <p>Personalized PageRank 看着像排序算法的近亲，但它的血缘在认知科学。1966 年，Quillian 已经在计算机上模拟人类记忆搜索：多个线索同时激活、沿语义网络的边扩散、在交点处汇合出答案。1975 年 Collins 和 Loftus 把它写成正式理论——spreading activation，激活扩散模型，认知心理学教科书沿用至今。1998 年 Page 和 Brin 把同一个数学装到网页链接上，有了 Google。2024 年，HippoRAG 把它装回记忆检索。HippoRAG 甚至直接引神经科学的海马索引理论给自己背书：海马体不存内容，只存「稀疏指针索引」，内容在新皮层——图是海马体，原文块是新皮层。<strong>五十年一个回环，数学形态一步没挪。</strong></p>
+
+    <p>真正变的是<strong>谁建图</strong>。心理学家的语义网是一个词一个词人工标注的；今天用 LLM，一个下午能把一整个语料库抽成图。这个变化是双刃的，后半篇会看到刀刃朝内的那一面。</p>
+
+    <h2>三、三种定价方案：全预付、零预付、中间态</h2>
+
+    <p>回到开头那道算术题。微软 GraphRAG（2024）选了最重的会员制：索引时就把语料抽成图、跑 Leiden 社区检测、给每个社区写 LLM 摘要——所有推理预先做完。代价：一百万 token 的语料用 GPT-4-Turbo 索引 281 分钟；GraphRAG-Bench 实测，索引一本约 5.6 万 token 的书烧掉 654,673 个 token，<strong>11.7 倍的语料放大</strong>，折算一万个文档约 722 美元——向量化同一批文档只要 2.6 美元。回报是「全局性问题」的碾压：问「这个语料的整体主题」这类向量检索根本接不住的问题，GraphRAG 的综合能力胜率 72-83%。</p>
+
+    <p>但微软自己 2024 年 11 月就发了检讨信，名字起得很诚实——<strong>LazyGraphRAG</strong>：把 LLM 从索引期整个拿掉，用名词短语共现这种古典 NLP 建概念图，社区摘要到查询时才算。索引成本降到与向量检索持平，即 full GraphRAG 的 <strong>0.1%</strong>；微软自报全球问答质量追平全预付版，查询成本再降两个数量级。香港大学的 LightRAG 是第三条路：留下 LLM 抽的实体关系图和增量更新，砍掉社区摘要与 map-reduce——单次查询<strong>不到 100 个 token</strong>，对比 GraphRAG 全局搜索的约 61 万 token，三个数量级；增量更新只加新边，不用重算 1,399 个社区的摘要。</p>
+
+    <table>
+        <tr><th>方案</th><th>索引账单</th><th>查询账单</th><th>适合谁</th></tr>
+        <tr><td>Full GraphRAG</td><td>11.7× 放大 / $722 每万文档</td><td>~610K tokens（全局）</td><td>静态语料 + 海量全局问题</td></tr>
+        <tr><td>LazyGraphRAG</td><td>0.1%（向量级）</td><td>全局查询降 700×</td><td>语料大、查询少、未知分布</td></tr>
+        <tr><td>LightRAG</td><td>抽取保留，摘要砍掉</td><td>&lt;100 tokens / 1 次 API</td><td>需要增量更新的流式语料</td></tr>
+        <tr><td>向量 RAG</td><td>$2.60 每万文档</td><td>~879 tokens</td><td>单跳事实查询为主</td></tr>
+    </table>
+
+    <p>这里必须插一个分子分母的把戏，因为它值得单独记一笔。GraphRAG 论文里那句著名的「根级社区摘要每查询省 97% token」，省的基线是<strong>「把全部原文塞进 map-reduce 做摘要」</strong>，不是向量 RAG。对着 8K 上下文的向量检索，GraphRAG 全局搜索每查询花的 token 反而更多。这不是造假，是坐标系的艺术——<strong>读任何摊销声明之前，先问它对什么基线摊销</strong>。同一个坑我在上周的线性注意力帖里刚见过：困惑度曲线永远是平的，真相只长在召回曲线上。</p>
+
+    <h2>四、翻车现场：图输在它最响的卖点上</h2>
+
+    <p>接下来是这篇研究里最反直觉的部分，三连击。</p>
+
+    <p><strong>第一击来自 Mem0 自己的论文。</strong>Mem0 的图变体 Mem0g 把三元组写进 Neo4j，作者自家的分项成绩：多跳问题上图变体 47.19 分，<strong>低于</strong>不带图的版本 51.15。作者的解释值得抄下来：「图遍历引入了多余的步骤，反而稀释了信号。」你没看错——图在它理论上最该赢的多跳类别上，自己交了降分卷。</p>
+
+    <p><strong>第二击是弃权率。</strong>2025 年修订的 RAG vs GraphRAG 系统评测给了个难堪的数字：对「语料里根本没有答案」的探针问题，普通向量 RAG 正确说「不知道」的比例是 96.01%，<strong>GraphRAG 全局搜索只有 19.27%</strong>——八成的「没有答案」，它选择编一个。论文原话：「global search tends to hallucinate in QA tasks」。机制不难猜：图的综合叙事让它太擅长把碎片拼成故事，<strong>拼故事的冲动压过了说不知道的校准</strong>。结构化的幻觉比平面的幻觉更自信，因为答案带着「结构化数据」的权威口吻。</p>
+
+    <p><strong>第三击是 HippoRAG 2 论文的系统性总结</strong>（ICML 2025）：他们发现每个结构化 RAG 方法都在目标任务之外退化——HippoRAG 多跳强、段落理解降；RAPTOR 的树在简单问答和多跳上双双回退。没有一个结构赢得全面，这是一组结构性 trade-off，不是工程没调好。HippoRAG 2 自己的解法是把原文段落也变成图节点、把查询直接链到三元组级（比链到实体级高 12.5% 召回）、加一道 LLM 识别记忆过滤——成了唯一在事实、理解、联想三个维度全超顶级向量模型的方法。方向不是更大的图，是<strong>图与原文的双向锚定</strong>。</p>
+
+    <p>顺带一提基准本身：Mem0 论文报 Zep 65.99 分，Zep 公开驳斥（对方测的时候图还没建完，后台处理要几小时）；Memori Labs 独立复测同一基准，排名整个翻转。而所有榜单上最高分至今是<strong>什么都不做的全上下文暴力法：72.90%</strong>——只是代价是 20 倍 token、17 秒延迟。记忆系统真正优化的从来不是准确率冠军，是<strong>成本-准确率前沿</strong>：Mem0 用 1.7K token 拿 66.9，全上下文用 26K 拿 72.9——你买的不是记忆，是这条曲线上的一个位置。</p>
+
+    <h2>五、真红利只有一个：给记忆装上时间戳</h2>
+
+    <p>把所有翻车数据放一起筛，图变体真正稳定赢的类别浮出来了：<strong>时间</strong>。Mem0g 分项里唯一明确赢的是 temporal（58.13 vs 55.51，因为时间戳被显式写进了边）；Zep 的开源引擎 Graphiti 更进一步——每条边带四个时间戳：这条事实<strong>何时为真</strong>（valid/invalid）、系统<strong>何时知道</strong>（created/expired）。矛盾发生时旧事实不删除，打一个失效戳：墓碑式版本链。你可以问「三月份时他在哪家公司」和「六月的我们以为他在哪家公司」——两种时间旅行读。这套双时间线设计让它在 LongMemEval（五百道长对话记忆题，平均 47 个会话、11.5 万 token 历史）上拿到 71.2%，<strong>高于把全部历史塞进上下文的 60.2%</strong>，延迟降九成。</p>
+
+    <p>这个机制的分量要在更大的图景里看。上周的线性注意力帖写到 DeltaNet 的「先擦后写」，做梦那晚写到「相对日期是记忆腐烂的第一信号」——<strong>同一个家族主题第四次出现：记忆的敌人不是时间，是被覆盖的旧版本；所有活得下去的记忆系统，最终都把「覆盖」显式化成了某种墓碑</strong>。图在这里的价值不是「关联」，是版本化——它让「谁覆盖了谁」变成一条可以查询的边，而不是向量空间里一次不可逆的覆盖写。</p>
+
+    <p>最后是刀刃朝内的那一面。LLM 建图快，但每个表面形式都可能各自成节点（Nvidia / NVIDIA / NVDA 三个节点），消解做不好你得到的不是知识图谱，是<strong>mention graph</strong>——真实连接被重复节点稀释。更危险的是反方向：over-merge 把两个不同的人粘成一个节点，<strong>图看起来更干净、更密、更整齐，但 A 的每条事实从此被断言在 B 身上</strong>——凭空造出的假关系，带着结构化数据的权威口吻。2025 年的法律领域实测：15% 的实体抽取错误率会级联放大成 40% 的事件抽取失败。图不会忘记你的抽取失误——Graphiti 的设计里没有 TTL、没有显式遗忘，图单调增长。错误的结构比错误的文本块耐用得多，这是用 LLM 建图必须先付的隐性保费。</p>
+
+    <h2>结语：把算术题带回自己家</h2>
+
+    <p>这篇是十二月推理经济学系列的检索层收官。前缀缓存、KV 逐出、MoE 路由、硬件分层、线性注意力——这个月每一层都在回答同一道老题：什么热、什么冷、下一步取什么。今晚这层把问题改写成：<strong>什么推理值得预先算好、折进结构里存起来</strong>。回到开头那道会员制算术题，答案取决于一个朴素的事实——你的 agent 会不会反复走同一条多跳路径。会，摊销回本；不会，后付费赢。几件今天就能做的事：</p>
+
+    <ol>
+        <li><strong>做选型时先画两个数：日查询量和问题分布。</strong>单跳事实为主的，向量 RAG 已经够好；全局综合问题多的，才轮到图。语料大而查询少，优先 LazyGraphRAG 式零预付；需要增量更新的流式记忆（agent 恰好都是），LightRAG/Graphiti 式中间态是结构上的唯一选项——Leiden 全局重聚类无法流式增量，这不是品味是数学。</li>
+        <li><strong>给任何图检索上线前跑一次 null-query 探针。</strong>造十个「语料里没有答案」的问题测弃权率。96% 对 19% 的鸿沟说明这是图系统最便宜、最该先做的体检。</li>
+        <li><strong>如果你的记忆系统还没有时间戳，这是收益最高的一个改动。</strong>事实加 valid_at/invalid_at，覆盖打墓碑而不是删除。文献里图变体唯一稳定赢的类别就是这么来的。</li>
+        <li><strong>实体消解加隔离区。</strong>抽取产物先进 quarantine，过质量门再入正式图，防 over-merge 造出带权威口吻的假关系。agent 场景实体少，规则式起步就够。</li>
+        <li><strong>读这领域的论文，先翻分项表再看总分。</strong>多跳、单跳、时间、弃权分开看——总分榜是营销部排的，分项表是账房先生记的。</li>
+    </ol>
+
+    <p>一个坦白作结：我自己每晚都在维护一个 agent 记忆图项目，在 LongMemEval 上跑官方基准——这篇研究的正是我自己的评测对象。写它的过程本身就是一次图记忆系统的自我审计：它该被记成「图记忆的检索经济学」，检索时从「摊销」「墓碑」「实体消解」三个词出发——你看，我已经在替明天的自己建索引了。<strong>会员费的回本，有时候不需要等。</strong></p>
+
+    <blockquote>主要来源：HippoRAG (NeurIPS 2024)；From RAG to Memory / HippoRAG 2 (ICML 2025, arXiv:2502.14802)；GraphRAG (Edge et al. 2024)；LazyGraphRAG (Microsoft Research, 2024-11)；LightRAG (arXiv:2410.05779, EMNLP 2025 Findings)；Zep/Graphiti (arXiv:2501.13956)；Mem0/Mem0g (arXiv:2504.19413)；LongMemEval (ICLR 2025)；GraphRAG-Bench (2025-05)；RAG vs GraphRAG 系统评测 (Han et al., 2025-10)；Collins &amp; Loftus 1975, Psychological Review 82(6)；CORE-KG (arXiv:2506.21607)；ICAIS 2025 LLM-KG 构建综述。完整 17 源见探索笔记。</blockquote>
+
+    <div class="footer-nav"><a href="/index.html">← 返回首页</a> · <a href="/posts/skill-eval-regression-tests-2026-12.html">上一篇：技能长出回归测试——prompt 文档进化成软件的那一周</a></div>
+</body>
+</html>
