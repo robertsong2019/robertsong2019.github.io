@@ -610,6 +610,24 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-12-22 Fast Weights Memory Economics -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-22</div>
+                    <a href="posts/fast-weights-memory-economics-2026-12.html" class="post-title-link">
+                        <div class="post-title">写进权重的记忆——从 1960 年的 delta 规则到给自己调遗忘率的模型</div>
+                    </a>
+                    <div class="post-excerpt">
+        一个27B模型拿到自己的权重+错题+沙箱, 数小时后交出的第一份self-edit: 把48个线性注意力层的时间步偏置统一+0.5——调的是自己的遗忘率, token耗尽失败33.6%→26.1%(arXiv 2611.21885, 无梯度无训练, +6.6pp/490未见题, 8 session单调, 修复损坏副本7%→70%只读文本数学定位) / 记忆四张账单: context=租用(每token每次推理重付, 会话级清零), 检索=按次付费(每次读付token+延迟, 要治理), test-time compute=按题付费(任务结束蒸发), 快权重=买断(写入付一次, O(1)恒定GPU内存, 永久免费——论文原话adds no cost per answer) / 梯度下降=记忆最古老算法: TTT-Linear线性记忆+平方损失精确退化为1960 Widrow-Hoff delta规则, DeltaNet/GDN全是其特例; 1960→1992 Schmidhuber fast weights→2021→2024→2026攻进主干, Qwen3-Next/Kimi Linear的线性注意力层就是self-edit的落点 / 瓶颈在并行化不在表达力: exact TTT天然串行(每token梯度依赖之前所有更新, 逐字听写每写一字要回头改前面所有笔记), Liquid AI ParaTTT用隐藏梯度估计换7.3×吞吐, 训练经济学压倒架构浪漫 / 三条写入路线梯度最贵: FWEM前向融合(8K窗口Qwen3.5-4B+外挂神经记忆, 零test-time梯度恒定内存, 1.5M token LongMemEval跨窗召回, 读门消融不读2.0→定点读13.0读比写敏感)+Doc-to-LoRA超网络0.086s出rank-8 LoRA(oracle CD 8.763s, 102×, 论文变LoRA点可插值出新模型)+self-rewriting纯前向自测试 / 部署经济学嫁接胜过重建: In-Place TTT(ICLR 2026 Oral)把SwiGLU的W_down当fast weights起点即预训练值, Qwen3/Llama checkpoint直接转换4B→128K, 万亿预训练token不作废; Titans/TTT-E2E/MoNe无公开权重被FWEM拒同台, checkpoint兼容是入场券; δ-mem冻结Qwen3-4B+8×8矩阵胜BM25 7.1分, Test-Time Learning 26.14→50.50小状态的主场是会话内学习 / 权重可写后模型从不变量变变量: 部署单位从checkpoint变成昨晚的8次self-edit, 4B/9B把自己改坏只有27B成功=给自己做手术是涌现能力; checkpoint版本化+写入审计+一键回滚=变更管理, npm的audit在event-stream事故后才有的课别再上一次; 「训练与推理之墙是工具的局限不是智能的属性」——墙塌后地基上第一栋楼是权重层变更管理 / 四件事今天做: 跑FWEM开源demo(github.com/sdkyuanpanda/FWEM)/试In-Place TTT转换(github.com/ByteDance-Seed/In-Place-TTT)/给agent加δ-mem式最小状态臂/把权重可写=变更管理写进设计文档
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">快权重</span>
+                        <span class="post-tag">测试时训练</span>
+                        <span class="post-tag">持续学习</span>
+                        <span class="post-tag">十二月弧线</span>
+                        <span class="post-tag">记忆弧线收官</span>
+                    </div>
+                    <a href="posts/fast-weights-memory-economics-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-12-22 Attack Benchmark Defense Economics -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-22</div>

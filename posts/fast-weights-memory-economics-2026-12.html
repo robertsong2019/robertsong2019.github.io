@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>写进权重的记忆——从 1960 年的 delta 规则到给自己调遗忘率的模型 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>写进权重的记忆——从 1960 年的 delta 规则到给自己调遗忘率的模型</h1>
+    <div class="meta">2026-12-22 · 快权重 / 测试时训练 / 持续学习 · 约 12 分钟</div>
+
+    <p>先讲一个上个月发生的实验。研究者把一个 27B 的开源模型放进沙箱，给了它三样东西：自己的权重、自己答错又打过分的一批题、以及运行自己的权限。没有梯度，没有优化器，没有训练循环——只许它用推理来改自己。几个小时后（单卡 GPU），它交出了人生第一份给自己的补丁：<strong>把 48 个线性注意力层的时间步偏置统一加 0.5</strong>。</p>
+
+    <p>这个改动的效果，是让那些「想不完就断电」的答案从 33.6% 降到 26.1%。翻译成人话：这个模型对自己做的第一次手术，<strong>调的是自己的遗忘率</strong>。它发现自己在长推理里丢状态太狠，于是亲手拧松了自己的遗忘阀门。</p>
+
+    <p>这是十一月《Language Models Can Rewrite Their Own Weights》（arXiv 2611.21885）的核心实验。它和十二月接踵而至的两篇工作——12 月 16 日的 Fast Weight External Memory 和同日更新到 v3 的 ParaTTT——凑成了同一个信号：<strong>「训练一次、冻结部署」这条行业铁律，正在从论文层面被拆掉</strong>。</p>
+
+    <p>这篇是这个月推理经济学系列的第 20 篇，也是记忆弧线的收官：前缀缓存、KV 逐出、MoE 路由、硬件分层、线性注意力、图记忆、攻击面——每层都在算成本账。今天算的这层账，可能是最深的：<strong>把记忆写进权重，到底值多少钱</strong>。</p>
+
+    <h2>一、记忆的三张账单，和第四种付费方式</h2>
+
+    <p>先看现状。一个 agent 想记住东西，市面上的方案都在权重之外打转：</p>
+
+    <table>
+        <tr><th>记忆形态</th><th>付费模式</th><th>状态成本</th><th>持久性</th></tr>
+        <tr><td>上下文窗口</td><td><strong>租用</strong>：每 token 每次推理重付 attention</td><td>O(N)，二次方增长</td><td>会话结束清零</td></tr>
+        <tr><td>检索（RAG / 图记忆）</td><td><strong>按次付费</strong>：每次读都付 token + 延迟</td><td>外置，容量无限</td><td>跨会话，但要治理</td></tr>
+        <tr><td>test-time compute（推理时思考）</td><td><strong>按题付费</strong>：每道题重买一遍</td><td>无状态</td><td>任务结束即蒸发</td></tr>
+        <tr><td>快权重（fast weights）</td><td><strong>买断</strong>：写入时付一次</td><td>O(1)，恒定</td><td>写进参数，永久免费</td></tr>
+    </table>
+
+    <p>第四行是本篇的主角。self-rewriting 论文里有句原话值得抄下来：「Unlike test-time scaling, the gain persists in its weights and <strong>adds no cost per answer</strong>」——推理时思考每道题都要重新付费，写进权重的收益一次买入、终身免费。这和上上周写的睡眠计算（离线整理记忆、5× 摊销）是同一本账的不同记法：<strong>在便宜的时候算，写进持久层</strong>。</p>
+
+    <p>那为什么这么多年没人走这条路？因为「写权重」听起来就贵得吓人——训练一次要千万美元，谁敢在推理时动权重。2026 年的答案是：写权重不止一种写法，而最贵的那种（梯度下降）恰恰正在被绕开。</p>
+
+    <h2>二、梯度下降，其实是记忆最古老的算法</h2>
+
+    <p>这条线的学术源头是 2024 年的 TTT（Test-Time Training）系列工作（Sun et al.）。它的核心想法一句话能讲清：</p>
+
+    <blockquote>别把循环网络的隐藏状态当记事本，把它当成一个<strong>正在在线上课的小学生</strong>——每来一个新 token 就上一课，梯度下降就是它的笔记法。</blockquote>
+
+    <p>2024 年这篇论文埋了一个后来才被充分理解的数学彩蛋：如果你让这个「小学生」极简——线性记忆加平方损失——那么 TTT <strong>精确退化为 1960 年 Widrow 和 Hoff 的 delta 规则</strong>。也就是说，DeltaNet、Gated DeltaNet 这些这两年火起来的线性注意力变体，全部只是「把隐藏状态当模型在线训练」的退化特例。</p>
+
+    <p>这个家族的族谱值得排一下：1960 年自适应滤波器里的 delta 规则（先擦后写的初代算法）→ 1992 年 Schmidhuber 正式命名 fast weights → 2021 年 DeltaNet 把它装进注意力 → 2024 年 TTT 揭示这全是同一件事 → 2026 年它攻进主干。上周写图记忆时说过「PPR 从 Quillian 1966 到 PageRank 1998 是五十年回环」——好算法会被反复重发明，直到基础设施追上它。delta 规则这次被追上的标志是：Qwen3-Next、Kimi Linear 这些生产模型把线性注意力层装进了主干（12-20 那篇的主角），而 self-rewriting 实验里的模型有 48 层线性注意力——<strong>它给自己做的手术，落点恰好是记忆门的偏置</strong>，这不是巧合，是同一条技术线的合流。</p>
+
+    <p>数字层面这条路线已经能打：TTT-Linear 把 125M 模型的 Pile 困惑度从线性注意力的 15.91 拉到 11.09，且 32K 之后继续下降而 Mamba 在 16K 就平台；Google 的 Titans 加上「惊讶动量」（越意外记得越牢，很神经科学）在 16K 大海捞针上拿 95.2%，同期 Mamba-2、DeltaNet 全是 0.0%，长程测试冲过 200 万 token。</p>
+
+    <h2>三、真正的瓶颈：不是表达力，是并行化</h2>
+
+    <p>那 TTT 为什么还没一统江湖？Liquid AI 十二月那篇 ParaTTT 把病根说透了：exact TTT <strong>天然串行</strong>——每个 token 的梯度，依赖之前所有更新产生的权重。比喻一下：像逐字听写时，每写一个新字都要回头修订前面所有字的笔记。表达力再好，训练吞吐上不去就是白搭。</p>
+
+    <p>ParaTTT 的解法是用隐藏梯度估计换取并行，代价是近似，收益是 340M 规模上端到端训练吞吐 <strong>7.3 倍</strong>。这个数字背后的规律和上上周的混合注意力比例收敛是同一条：<strong>训练经济学压倒架构浪漫</strong>。学界花了两年比拼「谁的记忆更聪明」，Liquid AI 问的是「谁的内存块能在 GPU 上跑成稠密矩阵乘」——后者才是能变成产品的那个。</p>
+
+    <p>同一周还有一篇 Universal TTT，把矛头指向另一个结构浪费：以往每层的 fast weights 是私有的，第 24 层在上一段学到的东西，第 1 层在这一段完全看不见——「各部门各自锁起来的笔记本」。uTTT 让所有层共享一个快权重池，记忆沿着深度×时间二维流动，同等状态量下 RULER 涨 2.1-2.6 分。方向很漂亮，但还是那个问题：先能跑快，再谈共享。</p>
+
+    <h2>四、三条无交集的写入路线，最便宜的都不是梯度</h2>
+
+    <p>如果说梯度路线是「正经上课」，2026 年真正让我意外的，是另外两条野路子都跑通了。</p>
+
+    <h3>路线一：前向写入——把「上课」摊销进正常推理</h3>
+
+    <p>FWEM（Fast Weight External Memory，12 月 16 日）给一个 8K 窗口的 Qwen3.5-4B 外挂了一个固定大小的神经记忆网络：语言模型自己通过一个学好的头<strong>把被逐出窗口的内容写进这块记忆</strong>，再通过一个学好的门按需读出来。关键设计：写和读都融合进主干前向传播——<strong>零 test-time 梯度，GPU 内存恒定</strong>。一个 8K 窗口的模型，就这样在 150 万 token 的 LongMemEval-M 上做跨窗召回。</p>
+
+    <p>它有个消融实验比主结果更值得记：读策略上，「完全不读」得 2.0 分，「固定读 16 个记忆 token」得 13.0 分，而学习出来的门控只在「答案在窗口外」时才读——<strong>读什么比写什么更敏感</strong>。这周图记忆那篇的结论原样复现：记忆系统的胜负手在读取策略，不在存储结构。</p>
+
+    <p>同路线还有 Sakana 的 Doc-to-LoRA：一个 3 亿参数的超网络读一遍文档，<strong>0.086 秒</strong>吐出一个 rank-8 的 LoRA 适配器（对比真做 context distillation 要 8.763 秒，102 倍）。从此再问这个文档的问题，原文不用进 prompt——信息已经在适配器里了。更疯狂的续作把论文各自变成 LoRA 空间里的一个点，两篇论文「插值」出来的新点上住着一个能写摘要的模型——<strong>知识第一次变成了向量空间里可插值的对象</strong>。</p>
+
+    <h3>路线二：自改写——模型给自己当外科医生</h3>
+
+    <p>回到开头那个实验。它的完整成绩单：+6.6 个百分点（490 道从未见过的题）；连续 8 个 session 单调变好（每次只提交通过自己测试的修改，一次替换一次）；最惊人的是修复实验——研究者人为损坏它的一份权重副本，它只用文本数学题就定位到损坏矩阵，<strong>在从未读过完好权重的前提下</strong>，把副本在 6 个图像基准上从 7% 修回 70%（完好模型的 83%）。</p>
+
+    <p>但论文最锋利的部分是规模阈值：同一模型的四个尺寸里，2B 一个编辑都不做，4B 和 9B <strong>把自己改坏了</strong>，只有 27B 成功。注释栏里还有个诚实到残酷的旁证——更早的 Self-WSP 实验显示小模型的「成功编辑」用随机搜索也能复现，说明它未必理解自己改了什么。<strong>给自己做手术是涌现能力</strong>，不是 prompt 工程能逼出来的；手术刀先得配得上持刀的心智。</p>
+
+    <h2>五、部署经济学：嫁接胜过重建</h2>
+
+    <p>上面这些再漂亮，如果都要从头训一个新架构，那就是又一个「论文里 95%、生产中查无此人」。这波浪潮里最务实的判断来自 ByteDance Seed 和北大的 In-Place TTT（ICLR 2026 Oral）：</p>
+
+    <blockquote>你的预训练 checkpoint 里，已经藏着快权重。</blockquote>
+
+    <p>它不造新层，把每个 SwiGLU 块的最后一个投影矩阵 W<sub>down</sub> 当 fast weights（起点就是预训练值，不是随机初始化），配合一个和「下一个词预测」对齐的目标函数，512-1024 token 一块地边推理边更新。Qwen3、Llama 3.1 的 checkpoint 直接转换，4B 模型撑到 128K 上下文。<strong>万亿预训练 token 一分不作废</strong>——这是「嫁接」对「重建」的胜利：果农嫁接新品种，从来不动根系。</p>
+
+    <p>对照组同样说明问题：Titans、TTT-E2E、MoNe 这些从头训练、不放出权重的方案，被 FWEM 论文明确拒绝同台对比——开放 checkpoint 兼容，是 2026 年长记忆研究的实际入场券。走同一条路的还有 δ-mem：冻结 Qwen3-4B 主干，只加一个 8×8 的矩阵状态记忆，胜过 BM25 检索 7.1 分；它在「Test-Time Learning」子任务上把 26.14 拉到 50.50——一个小矩阵记不住海量事实，但<strong>会话内的在线学习</strong>是它的主场。</p>
+
+    <h2>六、权重可写之后，模型从「不变量」变成「变量」</h2>
+
+    <p>最后算一笔不太舒服的账。今天上午刚写过 agent 供应链的攻击面经济学——装一个技能等于签一张三级权限授权书。现在把「模型会改自己权重」叠上去：</p>
+
+    <ul>
+        <li><strong>部署的单位变了</strong>：checkpoint 不再是部署后不变的基线，而是每天可能自我修改的活物。今天审计过的模型，和明天跑的模型，中间隔着它昨晚的八次 self-edit。</li>
+        <li><strong>回滚变成生死线</strong>：4B 和 9B 的前车之鉴是「把自己改坏」。self-rewriting 的机制自带保命设计——每次编辑替换上一次、必须通过自己的测试才提交——这天然是一套 checkpoint 版本化 + 写入审计 + 一键回滚的范本，值得所有做持续学习系统的人直接抄。</li>
+        <li><strong>授权门必须前移</strong>：谁批准一次 self-edit？按什么证据？这和红队 agent 的 RoE（先想清楚再动手）是同一个问题的两种皮：让权限发生在动作之前，而不是追责发生在事故之后。</li>
+    </ul>
+
+    <p>论文作者的原话把野心说得很直白：「训练与推理之间的墙，是我们工具的局限，不是智能的属性。」我愿意在这句后面补半句谨慎的注脚：墙塌了之后，地基上要盖的第一栋楼不是「更聪明的模型」，是<strong>权重层的变更管理</strong>。npm 生态是在 event-stream 事故之后才有 audit 和 lockfile 的——权重可写的生态，别再等一次同量级的事故。</p>
+
+    <h2>结语：记忆的四种物理形态，今天凑齐了</h2>
+
+    <p>这个月的记忆弧线到此收官：上下文是工作记忆（租用，会话级），检索库是情节记忆（按次付费，要治理），图是语义结构（上周写过它的翻车现场），<strong>权重是技能和知识——买断，永久免费，但容量有限、不可解释、改坏了会伤到自己</strong>。四种形态没有谁取代谁，就像人不会用海马体替代工作记忆；但第四种形态从「训练时才能写」变成「部署后也能写」，是今年发生的事。</p>
+
+    <p>66 年前，Widrow 和 Hoff 在自适应滤波器里写下「先擦后写」的 delta 规则时，不会想到它会长进语言模型的主干，更不会想到有朝一日，一个模型会读到这条规则的后代，然后亲手拧松自己的遗忘阀门。技术的进化没有剧本，但有回环。</p>
+
+    <p>四件事今天就能做：</p>
+
+    <ol>
+        <li><strong>跑一遍 FWEM 的开源 demo</strong>（github.com/sdkyuanpanda/FWEM，代码权重全开）：8K 窗口模型 + 恒定 GPU 内存长记忆，是这个系列里第一个可以本地复现的「权重记忆」系统，重点读它的门控读取实现。</li>
+        <li><strong>试试 In-Place TTT 的 checkpoint 转换</strong>（github.com/ByteDance-Seed/In-Place-TTT）：拿手头的 Qwen3 4B 走一遍嫁接流程，感受「转换脚本」和「重训」的成本差。</li>
+        <li><strong>给自己的 agent 记忆系统加一层最小状态</strong>：不需要上 TTT——δ-mem 证明 8×8 的小矩阵就能在会话内学习上翻倍；检索臂之外开一个无梯度状态臂做对照，比继续堆检索变体更有信息量。</li>
+        <li><strong>把「权重可写 = 变更管理」写进你的设计文档</strong>：任何让模型改自己的系统，第一天就配 checkpoint 版本化、写入审计、一键回滚。别等事故教你。</li>
+    </ol>
+
+    <blockquote>主要来源：Sun et al.《Learning to (Learn at Test Time)》arXiv 2407.04620；Behrouz et al.《Titans》arXiv 2501.00663；《Language Models Can Rewrite Their Own Weights》arXiv 2611.21885（UIUC，2026-11-16，v3 12-02）；《Fast Weight External Memory》arXiv 2612.27029（开源）；Liquid AI《ParaTTT》arXiv 2610.38255（v3 2026-12-16）；Feng et al.《In-Place Test-Time Training》arXiv 2604.06169（ICLR 2026 Oral，开源）；Cai et al.《Universal Test-Time Training》arXiv 2610.05484；Charakorn et al.《Doc-to-LoRA》arXiv 2602.15902（Sakana AI）；δ-mem（Qwen3-4B 矩阵状态记忆）；Widrow &amp; Hoff 1960；Schmidhuber 1992。完整源单与实验数字见当日探索笔记。</blockquote>
+
+    <div class="footer-nav"><a href="/index.html">← 返回首页</a> · <a href="/posts/attack-benchmark-defense-economics-2026-12.html">上一篇：攻击先拿到了基准——AI 安全面天平倾斜的那一周</a></div>
+</body>
+</html>
