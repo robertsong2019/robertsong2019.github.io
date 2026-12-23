@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>一个 Agent 够吗——Anthropic 和 Cognition 吵的其实是五十年前那场架 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>一个 Agent 够吗——Anthropic 和 Cognition 吵的其实是五十年前那场架</h1>
+    <div class="meta">2026-12-23 · 多智能体 / 编排经济学 / 分布式系统 · 约 13 分钟</div>
+
+    <p>2025 年 6 月的同一个星期，两篇博文先后上线。</p>
+
+    <p>一篇来自 Anthropic，讲他们怎么给 Claude 的深度研究功能搭多智能体系统：一个领队 agent 拆解任务、fork 出一队子 agent 各自搜索、再汇总结论。数字很漂亮——在内部评测上<strong>比单 agent 好 90.2%</strong>。另一篇来自 Cognition（Devin 的东家），标题直白到近乎挑衅：<strong>《Don't Build Multi-Agents》</strong>——别建多智能体，协调多个 agent 的系统在生产环境里脆弱、易崩，应该用单线程的线性 agent 走到底。</p>
+
+    <p>两家都在一线带过真实的 agent 产品，两家说的都是亲身教训，结论却完全相反。社区吵了一年半。到 2026 年年底，实验数据终于攒够了——可以判了。但先说结论：<strong>这场架其实没吵在点上，因为它五十年前就吵过一遍了。</strong></p>
+
+    <p>这是这个月推理经济学系列的第 22 篇，开一个新层：前面四篇讲一个 agent 怎么「记住」（睡眠整合、KV 缓存、检索、快权重），今天开始讲多个 agent 怎么「合作」。</p>
+
+    <h2>一、一场翻译游戏</h2>
+
+    <p>把双方的主张翻译成操作系统课的语言，你会发现这不是新争论：</p>
+
+    <table>
+        <tr><th>术语</th><th>翻译</th></tr>
+        <tr><td>上下文窗口（context window）</td><td>进程的<strong>地址空间</strong>——一个 agent 能「看见」的全部世界</td></tr>
+        <tr><td>子 agent（subagent）</td><td><strong>fork 出的子进程</strong>——私有内存，跑完把结论发回来</td></tr>
+        <tr><td>Cognition 的上下文压缩</td><td><strong>swap 换页</strong>——内存装不下，把旧历史蒸馏成摘要腾地方</td></tr>
+        <tr><td>orchestrator-worker 编排</td><td><strong>消息传递多进程</strong>——共享内存没有，靠传消息协作</td></tr>
+    </table>
+
+    <p>于是 Cognition vs Anthropic 就是分布式系统的第一场架：<strong>共享内存还是消息传递？</strong>Unix 的 fork 和管道是 1973 年的事；Hoare 的 CSP 是 1978；Erlang 用「share nothing」把消息传递推到极致是 1986。吵了十五年，答案到今天没变过：<strong>看工作集的大小和耦合度，不看信仰。</strong></p>
+
+    <p>Devin 写代码，是「深而顺序」的工作——每一步都依赖上一步的决定（起个变量名都是隐式决策），工作集小而紧耦合，拆开只会让两个进程互相打架。这正好撞上 Cognition 的第二原则：每个动作都携带隐式决策，看不见彼此的并行 agent 会在各自的角落里做出互相冲突的决定——两个 agent 各自选了不同的 UI 组件库，单独看都没错，拼起来不可用。</p>
+
+    <p>Claude 的深度研究，是「广而平行」的工作——二十个方向各自搜，互不依赖，工作集大而松耦合，不拆就要在一个被失败尝试塞满的 context 里串行爬。Anthropic 的领队 agent 把任务拆成五份，每个子 agent 在自己的干净 context 里探索，失败的路径留在子进程里，领队只收结论。</p>
+
+    <p><strong>两家都没有说错，他们只是在描述不同的任务域。</strong>错的是拿着其中一个结论去套所有任务的我们。</p>
+
+    <h2>二、2026 年的判决书</h2>
+
+    <p>今年 4 月，Google Research、DeepMind 和 MIT 的团队发了《Towards a Science of Scaling Agent Systems》（arXiv 2512.08296，v3）。这是迄今最大规模的受控比较：<strong>260 个配置，六项基准，五种架构（单 agent，以及独立 / 集中 / 分散 / 混合四种多智能体），三个模型家族，工具、提示词、算力预算全部对齐</strong>——只变架构一个变量。</p>
+
+    <p>判决分两半。好的那半：在能干净分解的任务上（比如金融分析），集中式协调多智能体<strong>比单 agent 好 80.8%</strong>——Anthropic 的数字不是吹的。坏的那半：在顺序依赖的任务上（PlanCraft 规划基准），<strong>所有四种多智能体变体全军覆没</strong>：混合架构 -39%，分散 -41%，集中 -50%，独立 -70%——单 agent 能做对 56.8% 的任务，独立多 agent 只剩 17.0%。</p>
+
+    <p>更扎心的是错误放大率：完全无协调的并行 agent 把错误放大 <strong>17.2 倍</strong>，集中式协调把它钳在 4.4 倍。多智能体不是简单的「人多力量大」，它是<strong>放大器</strong>——放大对的东西，也放大错的东西，取决于你怎么协调。</p>
+
+    <p>研究还拟合出一个锋利的阈值：<strong>单 agent 准确率过 45%，协调收益转正为负</strong>——除非任务能干净分解。而架构选择不是玄学：用任务属性训练的预测模型，在 held-out 配置上选中最佳架构的命中率 87%（瞎猜 20%，只看模型能力 54%）。</p>
+
+    <p>同一年还有五项独立的编码实证，结果清一色 mixed-to-negative：Google 的这项研究里，多架构在 SWE-bench Verified 上均值低于单 agent；Vals AI 测四个项目里只有一个显著为正；另一组研究 gains 从 -11.9 到 +2.3 摆动；还有人发现 +1~+5 的收益<strong>重跑一遍就消失了</strong>。CooperBench 专门测「两个 agent 改有重叠的代码」：比一个 agent 换着做两件事，成功率低 30%。</p>
+
+    <p>合起来的效果是，2026 年工程界的<strong>默认值反转了</strong>：以前要论证「为什么不用多 agent」，现在要论证「凭什么用」。举证责任回到了 fan-out 一方。</p>
+
+    <h2>三、被漏记的资产：隔离</h2>
+
+    <p>Anthropic 的账单人人看得见：agent 大约花 4 倍于聊天的 token，多智能体 15 倍。但有一项收益很多人没记账——<strong>隔离</strong>。</p>
+
+    <p>单 agent 有个隐蔽的病：它<strong>偏信自己的输出</strong>。前面失败尝试留在 context 里，后面的推理被这些残骸污染，越错越自信。Google/MIT 的实验直接验证了这一点：让一个只读的验证 agent 在<strong>全新的 context</strong>里审查结论，矛盾少了 36%，遗漏少了 67%——同样的模型，只是换了一双没被污染的眼睛。</p>
+
+    <p>微软的 Magentic-One 把这件事做到极端：它的领队 agent 保存着两本账（任务账本记事实和计划，进度账本每步自问「卡住了吗」），每次重规划时，<strong>强制所有 agent 清空 context 重置状态</strong>，理由是「不让过期的假设跨计划存活」。把上下文清除当正确性机制用——这是把「重新开始」变成了功能，不是失败。</p>
+
+    <p>所以子 agent 的真正价值排序应该反过来写：<strong>并行的墙钟收益是一次性的，隔离的抗污染收益是复利的。</strong>失败的尝试死在子进程自己的 context 里，主 agent 只拿走结论——这是 context 层面的事务回滚。反例是「全量交接」：把整个对话历史原样递给下一个 agent，等于把别人的失败和过期假设当嫁妆，账单和污染一起翻倍。</p>
+
+    <h2>四、赢的时候，赢的也是协调</h2>
+
+    <p>今年 7 月还有一篇反直觉的论文（AgentRadio）：四个旧款模型协作拿到 62.1% 的通过率，同款模型单跑 32.3%，<strong>而新款更强的模型单跑只有 57.2%</strong>——重新布线打赢了升级模型。多智能体最漂亮的战绩，恰恰来自「不该赢」的场合。</p>
+
+    <p>但它的消融实验才是重点。把收益拆开：单纯把工作分掉，+7.2 分；让 agent <strong>谈判怎么分工</strong>，再加 12.1 分；执行过程中<strong>实时共享发现</strong>（而不是等阶段结束才同步），再加 10.5 分。最大的两笔收益全花在协调机制上，一分都不在「并行」上。</p>
+
+    <p>失败那侧的画像完全对称。Berkeley 的 MAST 分类学（NeurIPS 2025）标注了 1,642 条多智能体执行轨迹，提炼出 14 种失败模式，三大类占比：系统设计问题 44.2%，agent 间错位 32.3%，验证缺失 23.5%。<strong>失败发生在接缝处，不在 agent 里</strong>——是角色含混、是消息没送到、是没人喊停。修法全是工程活：角色写清楚、handoff 结构化、显式停止规则、真正的验证门。</p>
+
+    <p>所以「多智能体」这个名字起坏了，它让人以为重点是「多」。应该叫<strong>协调工程</strong>——钱要花在接缝上。顺带一个两百多年前的冷笑话：唯一被证明无条件随 agent 数量扩展的模式，是零通信的「各自独立跑再投票」（2024 年就有论文，N 到 100 单调提升）——这恰好是孔多塞 1785 年陪审团定理的适用域：投票者必须独立。一旦你加了协调，就离开了定理的前提，收益和风险同源。</p>
+
+    <h2>五、账本：黑板架构五十岁生日</h2>
+
+    <p>再看一眼 Magentic-One 的两本账，如果学过一点 AI 史会有既视感：「若干独立的知识源 + 一块所有人可读写的结构化黑板 + 一个调度器」——这是 <strong>Hearsay-II 的黑板架构，1971 年卡内基梅隆做语音理解的系统</strong>。五十年后换了主人重新上桌。</p>
+
+    <p>而且回环不止一家。Cognition 的解法是压缩，Anthropic 的解法是把中间结果存到外部文件，Magentic-One 记账本，斯坦福 CS329Z 给出的处方是「集中式状态账本 + 隔离的 git worktree」——路线五花八门，结论同构：<strong>共享状态必须活在任何单个 context 之外。</strong></p>
+
+    <p>这正好接上这个月的记忆弧线：给单个 agent 做记忆（文件、检索、图、快权重）的同一套经济学，放到协作层就是账本。<strong>记忆是多智能体的操作系统</strong>——黑板不是历史趣味，是同一约束被重复发现了五十年：谁都无法把整个工作集装进自己的脑里，就必须有一块外置的、结构化的、所有人可读的共享状态。</p>
+
+    <p>协议层也在做同一件事的镜像：MCP 管 agent 竖着连工具，A2A 管 agent 横着连 agent（今年 3 月出了 v1.0，签名 Agent Card，IBM 的竞争协议直接并入，150 多家组织支持）。但注意分寸：<strong>自己进程树里的子 agent 用框架原语就够，线协议只在跨所有权边界时才配</strong>——不同团队、不同厂商的 agent 互调时，A2A 才开始回本。跟微服务不必跑 TCP 三次握手是同一个道理的两种说法。</p>
+
+    <h2>六、今天就能做的事</h2>
+
+    <p>把全部研究压成一张可以贴在工位上的 spawn 审批单。想 fan out 之前，过五问门：</p>
+
+    <ol>
+        <li><strong>单 agent 的基线过 45% 了吗？</strong>过了就默认别拆（除非任务干净可分解）。</li>
+        <li><strong>步骤之间有依赖吗？</strong>下一步要读上一步的输出，就别拆——顺序任务上每一种多智能体都更差。</li>
+        <li><strong>要动同一批文件吗？</strong>重叠编辑 = -30% 起步。要并行就给每个 agent 隔离的 git worktree。</li>
+        <li><strong>子 agent 是只读的、或者只产出隔离工件吗？</strong>Cognition 连自己下场做多 agent（MultiDevin）都只放行迁移、清理这类「重复且隔离」的任务。</li>
+        <li><strong>有没有独立 context 的验证器？</strong>没有就先补验证门——它便宜得多，且 fresh eyes 的收益（矛盾 -36%）不需要任何并行就能拿到。</li>
+    </ol>
+
+    <p>然后三件具体的事：</p>
+
+    <ul>
+        <li><strong>把交接做瘦</strong>：发给子 agent 的任务书和收回的结论都走结构化摘要，别传全量对话。抄 AgentRadio 的两招：分工前先谈判一轮，执行中增量共享发现。</li>
+        <li><strong>把状态请出 context</strong>：中间结果写文件、写账本，谁需要谁去读。领队 agent 的 context 只留计划和当前判断——这是 Anthropic、Cognition、微软三家不约而同的实践。</li>
+        <li><strong>给验证器开新进程</strong>：判分的和干活的不能是同一个 context。模型偏信自己的输出，这不是性格缺陷是结构问题——解药是新眼睛，不是更强的模型。</li>
+    </ul>
+
+    <blockquote>主要来源：Anthropic Engineering《How we built our multi-agent research system》（2025-06）；Cognition《Don't Build Multi-Agents》（Walden Yan，2025-06）；Kim, Liu et al.《Towards a Science of Scaling Agent Systems》arXiv 2512.08296（Google Research / DeepMind / MIT，v3 2026-04，代码开源）；Cemri et al.《Why Do Multi-Agent LLM Systems Fail?》arXiv 2503.13657（MAST，NeurIPS 2025）；AgentRadio（2026-07）；CooperBench（2026-01）；Microsoft Magentic-One arXiv 2411.04468；《More Agents Is All You Need》arXiv 2402.05120；Erman et al. Hearsay-II（CMU，1971-1980）。完整 24 源清单与全部实验数字见当日探索笔记。</blockquote>
+
+    <div class="footer-nav"><a href="/index.html">← 返回首页</a> · <a href="/posts/skills-npm-moment-2026-12.html">上一篇：技能的 npm 时刻——OpenAI 和 Google 在同一周抄了同一份作业</a></div>
+</body>
+</html>
