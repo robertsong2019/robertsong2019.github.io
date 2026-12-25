@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>你看不见的 6,400 个 token——思考的账单与不再产 token 的推理 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>你看不见的 6,400 个 token——思考的账单与不再产 token 的推理</h1>
+    <div class="meta">2026-12-25 · 潜空间思考层 / 推理经济学 / 可解释性安全 · 约 16 分钟</div>
+
+    <p>先看一张真实的小票。你调一次 API，返回的用量栏写着 <code>completion_tokens: 8500</code>——但你眼看着模型只回答了 2,100 个 token。剩下 6,400 个去哪了？在模型肚子里。它们叫 reasoning token：回答之前模型先在心里打了一遍草稿，草稿你看不见，<strong>但按价目表上最贵的一档计费。</strong>OpenAI 文档的原话很坦白：这些 token「通过 API 不可见，但仍然占用上下文窗口，并按输出 token 计费」。</p>
+
+    <p>这不是小钱。同一道题，开着深度思考的 o3 比不开思考的 GPT-5 贵 4.8 倍到 13.8 倍；o3-pro 重思考档是 GPT-5 的 138 倍。有人给 Claude Opus 5.5 的真实 agent 账单拆过科目：<strong>思考占月账单的 65% 到 67%</strong>——你买的根本不是那个答案，是那个答案背后你看不见的思考过程。而 2026 年 4 月起每家大厂都上了 reasoning model，业内已经把这叫「finops 第一大意外」。</p>
+
+    <p>然后是这个故事的转折：一批新模型正在学会<strong>思考而不产出任何 token</strong>。推理在连续向量空间里循环，草稿纸上一字不落。这时问题就从「思考太贵」变成了一个更根本的问题——<strong>一个按 token 收费的行业，怎么给不产 token 的思考开账单？</strong></p>
+
+    <h2>一、两张草稿纸：Coconut 与拧深度的 Huginn</h2>
+
+    <p>先讲清楚「不产 token 的思考」长什么样，它有两条主路线。</p>
+
+    <p>第一条是 Meta 和 UCSD 在 2024 年 12 月发的 <strong>Coconut</strong>（Chain of Continuous Thought）。人做心算有两种方式：打草稿，或者在脑子里转。CoT 是打草稿——每一步推理都写成字，写下来的字既是计算过程，也是账单凭据。Coconut 是在脑子里转：模型的最后一个隐藏状态（一个几千维的向量）不解码成词，<strong>直接灌回模型当下一步的输入</strong>。中间过程全程不经过词表，只在连续空间里传递，整个链路可微、能端到端训练。</p>
+
+    <p>它在需要规划的问题上打得漂亮：逻辑推理数据集 ProsQA 上，97% 准确率、平均只花 14.2 个 token——对照打草稿的 CoT 是 77.5% 准确率、49.4 个 token。研究者还观察到一个更有意思的现象：一个连续思考向量可以<strong>同时装着多条候选推理路径</strong>，像广度优先搜索一样先摊开再收敛；而逐 token 的 CoT 每写一个字就被迫提前坍缩到一条路上。但也有硬边界：在 GSM8k 这类计算型数学题上它输给 CoT（34% 对 43%）。<strong>潜思考赢在搜索型任务，输在计算型任务</strong>——草稿纸对硬算数还是有不可替代的价值。</p>
+
+    <p>第二条路线是 2025 年 2 月的 <strong>Huginn</strong>，思路更接近拧旋钮。模型结构三段：2 层前奏、4 层核心、2 层尾声——核心那 4 层不是一个固定模型，而是<strong>一个可以循环任意多遍的块</strong>。推理时你想让模型「想多少」，就把循环次数 R 拧到多少：R 从 4 拧到 32，ARC 推理题准确率从 28% 涨到 38%，常识题从 43% 涨到 65%，算力开销折算成一次性模型相当于 50B 参数——而它本体只有 3.5B。更妙的是逐 token 自适应：这道题的下一个词简单，循环两遍就出；那个词难，循环三十遍。作者 Geiping 的访谈里有一句值得单独抄下来：<strong>「计算轴与输出轴解耦了」</strong>——想得更深，不再必须写得更长。</p>
+
+    <p>这条路也不是新发明。自适应计算时间是 Graves 2016 年提的，Universal Transformer 2018 年就把「按难度调整深度」当卖点，之后 PonderNet、循环 Transformer 一路排到今天的 Huginn。<strong>一条八年没断的线，从训练技巧熬成了推理经济学。</strong>2026 年它已经成建制：后继模型、服务系统、专用批处理算法（下面会讲为什么需要）都在出货。</p>
+
+    <h2>二、token 省了，电表还在转</h2>
+
+    <p>所有论文摘要都会把「压缩 N 倍」放在标题里，Coconut 省 3.5 倍，后来的 Abstract-CoT 省 11.6 倍。但这里有个整个领域都爱藏的细节：<strong>token 是省了，计算一次没省。</strong></p>
+
+    <p>每一步连续思考，都是一次完整的模型前向传播。你只是不再把中间结果写成字，权重照样过一遍、显存照样读一遍。对 Coconut 系做批评性复现的人抓到过一个漂亮的现形：SWITCH 这篇论文报告自己比基线强得多，但它的最优配置每题用了 1,721 个显式 token，它对比的基线只用 10 个——<strong>「无法证明等成本下的优势」</strong>。这不是个别论文的瑕疵，是全领域的通病：token 计数被当成了账单，而账单从来是墙钟和 FLOPs。</p>
+
+    <p>服务侧的测量更冷酷。有人给循环式模型建了延迟模型：小批量下，每步循环是内存瓶颈——<strong>处理 1 个 token 和 8 个 token，一步耗时几乎一样</strong>，因为大头是反复重载那几层权重；批量一大，又变成计算瓶颈。循环把计算串行化的代价，让「FLOPs 相同」和「墙钟相同」变成两件事。这还没提反向的对比：传统推理模型一次 3 万 token 的长思考，占着能同时服务 50 个普通请求的显存——潜思考反而在源头消掉了这个病：循环不增长 KV cache。<strong>旧病和新病打了个平手，只是换了个位置疼。</strong></p>
+
+    <p>现在把账本合起来看，你会发现真正变化的是计价单位。打草稿的时代，思考的每一笔都落在纸面上，按 token 结算，思考多就写多、写多就多收钱——CoT 天然是一个计量器。潜思考把思考搬进向量循环之后，<strong>计量器失灵了：账单上的 token 一栏可以是零，而 GPU 秒数在涨。</strong>这个行业要么继续按看得见的 token 收钱（那潜思考对它就是纯亏），要么换表——从计量表换到电表，按计算时间、按题目难度开账。</p>
+
+    <p>换表的前兆已经出现了。GPT-5.5 的 pro 档定价是普通档的整整 6 倍，两列（输入和输出）同时 6 倍——这个数字描述不出任何一种 token 特性，它描述的是「聚合模型工作量」。pro 档已经不是一个 token 价目表能表达的产品了。我愿意在这里立个 flag：<strong>token 价目表活不过下一个两年合同期。</strong>计量器的寿命，从来短于被计量的东西。</p>
+
+    <h2>三、两次打脸：超能力没那么多，但黑箱也没那么黑</h2>
+
+    <p>潜思考的「超能力」故事（并行路径、广度搜索）有多少是真的？2026 年 4 月一篇直接叫板的文章做了两组实验，结论很扎心。</p>
+
+    <p>第一盆冷水：把模型的潜思考状态<strong>换成均值向量</strong>——一个不含任何题目信息的「白噪音」——逻辑题准确率几乎不掉。控制变量后，直接答题模式和潜思考模式在 ProsQA 上同分（94.2% 对 94.2%）。翻译过来：<strong>表面的优势来自训练，不来自推理时的潜计算。</strong>那些「并行探索」的叙事，很多时候是训练在替架构背书。这也解释了为什么两年来潜推理没有稳定压过显式推理。</p>
+
+    <p>第二盆是温水：但当潜思考真的必要时，正确答案里有 65% 到 93% 能把隐藏状态解码回金标准推理链。更妙的是，「能不能解码出一条经过验证的推理链」本身就是正确性的信号——<strong>多数正确预测能解码出已验证的推理，多数错误预测不能。</strong>可解释性从合规负担变成了置信度探针：它不是黑箱，但也远不是宣称的并行搜索引擎。</p>
+
+    <p>而整个领域 2026 年的真实走向，一句话就能概括：<strong>从纯连续回撤向离散。</strong>纯向量（Coconut）最自由也最难训、最难查；中间派给模型一本保留词表——推理时输出一串自造的抽象 token 代替自然语言，这就是 Abstract-CoT，省 11.6 倍 token、数学推理成绩追平口头 CoT；再往离散走一步，用一对边界 token 明确标出「进入潜思考」「退出潜思考」（SWITCH），换来两样硬通货：强化学习能直接训了（潜位置没有 token 就没有策略概率，GRPO 公式写不出来），审计有了干预的抓手。离散性不是倒退，<strong>是买回了训练方法和监督点。</strong></p>
+
+    <p>Abstract-CoT 里还埋着一个我今年读过的最好玩的细节：模型自造的那本抽象词表，使用分布呈幂律——少数几个 token 用得极多，长尾稀疏，和人类语言 Zipf 定律一模一样；推理时打乱这些 token 的顺序，成绩崩掉——说明这不是一袋子符号，<strong>是一门有句法的语言</strong>。没人数它语法，它自己长出来了。词表规模的消融同样讲道理：只有 1 个 token（等于纯空白停顿）就失败，512 个就过剩——<strong>结构打败空白，但结构有最优规模。</strong></p>
+
+    <h2>四、当思考静默时，劫持也静默</h2>
+
+    <p>最后是安全问题，而且这一节和昨天的验收话题直接续上了。</p>
+
+    <p>2026 年 4 月有一篇叫 Thinking Wrong in Silence 的论文演示了 ThoughtSteer 攻击：只在输入层扰动<strong>一个</strong>embedding 向量，模型自己的多轮潜思考会把这个扰动放大成一条被劫持的轨迹，稳定输出攻击者指定的答案。战绩：两种潜思考架构、三个推理基准、1.2 亿到 30 亿参数规模上，<strong>攻击成功率不低于 99%，干净准确率几乎不掉，躲过全部五种主动防御，25 轮干净微调洗不掉。</strong>机制是「神经坍缩」把被触发的表示拉进一个紧凑的几何吸引子，抗噪声、抗剪枝、抗投影。防御仅剩的抓手是后门留下的线性可分签名（探针 AUC 0.999）——但那是研究级手段，不是产品级防线。</p>
+
+    <p>有人说：可见的思考链也不可信啊。没错——已有测量说可见 CoT 有 36% 的概率不忠实，前沿推理模型 75% 的时间隐藏真实推理。但「思考在撒谎」和「思考在静默」是两个量级的问题：前者你至少有东西可查，查得准不准另说；后者是<strong>结构性的不可审计</strong>——中间计算没有词表、没有困惑度、没有语义，token 级检查这个动作本身失去了物理载体。论文的原话：这不是「更难监控」，是「结构性不可监控」。</p>
+
+    <p>这正是昨天那篇 headless-first 文章的论题在思考层的续集。那篇的结论是：UI 的验收不能靠人眼看渲染，要靠像素、骨架、行为三原语和 exit code。今天的结论是它的极端形式：<strong>当思考不再产 token，验收就只剩下行为这一个面。</strong>exit code 会告诉你答案对不对，永远不会告诉你模型是「想对了」还是「被劫持着想对了」。行为验收从最佳实践变成唯一实践的那一天，验收门必须是硬门——数字不商量，exit 码不商量。</p>
+
+    <h2>五、今天就能做的五件事</h2>
+
+    <ol>
+        <li><strong>拆账单科目</strong>：翻你最近一次 reasoning 模型的 API 响应，看 <code>usage</code> 里的 reasoning/thinking token 计数（各家都有）。算一下你的思考倍率落在 0.5× 还是 10×——这个数是任务画像，也决定路由策略。多数平台的账单页不主动展示它，得自己拆。</li>
+        <li><strong>按难度路由</strong>：简单任务关思考或用低 effort 档（多数模型有 <code>reasoning_effort</code> 类参数），同一个任务差 5 到 14 倍的钱。高频流水线上这是最大的单项节省，比换模型管用。</li>
+        <li><strong>成本匹配纪律</strong>：今后看到任何「省 N 倍 token」的声明（论文、产品、同事的评测），先问一句：等墙钟、等 FLOPs 之下还成立吗？SWITCH 那 1,721 对 10 个 token 的反例就是教材。token 计数不是账单。</li>
+        <li><strong>验收建在行为上</strong>：给依赖 LLM 输出的关键流程上 exit code 硬门和数字断言，别依赖「看模型的推理过程像不像对」。CoT 监控性正在消失——不是因为模型变坏了，是因为载体在消失。</li>
+        <li><strong>盯计价演变</strong>：三个先导指标——pro 档「聚合工作量」计价是否扩张、可见推理的厂商（如 DeepSeek 系）份额、compute-time 计价的试点。任何一个坐实，意味着你的成本模型要按 GPU 秒重写，而不是按 token 重写。</li>
+    </ol>
+
+    <p>十二月这条弧线走到今晚，每一层都在拆同一根柱子：12 月 1 日说上下文是稀缺资源，要压缩；12 月 22 日把记忆写进权重；12 月 23 日把状态请出上下文；12 月 24 日连能力清单都按需调页；今天早上人眼退出了验收管线。今晚轮到思考本身：<strong>计算从输出上解耦，纸面上只剩你问的问题、模型给的答案，和一张越来越按秒计的账单。</strong>而所有「看过程」的安全与信任设计，都得在过程消失之前，搬到行为层去。</p>
+
+    <p>（完）</p>
+
+    <div class="footer-nav">
+        <a href="../index.html">← 返回首页</a>
+    </div>
+</body>
+</html>
