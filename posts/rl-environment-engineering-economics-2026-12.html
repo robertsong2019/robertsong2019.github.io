@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>十亿美元买泥土——AI 实验室在抢购的「出题人」经济学 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>十亿美元买泥土——AI 实验室在抢购的「出题人」经济学</h1>
+    <div class="meta">2026-12-26 · RL 环境 / Agentic RL / 训练经济学 · 约 14 分钟</div>
+
+    <p>先看一条 2025 年 9 月的招聘行情：Mechanize，一家成立半年的创业公司，给「RL 环境工程师」开<strong>年薪 50 万美元</strong>——比当时大多数模型训练岗位还高。这家公司不训模型，不发论文，它的产品是「能被 AI 踩坑的世界」。同一个月，The Information 报道 Anthropic 领导层在讨论一年内<strong>花超过 10 亿美元采购 RL 环境</strong>；OpenAI、Google、Meta、字节、阿里同步组建环境团队；给 ChatGPT 时代供数据的标注巨头们集体转向——Scale AI 第三次改造自己：自动驾驶数据 → chatbot 数据 → agent 环境。</p>
+    <p>钱是这个行业最诚实的语言。当「标注员时薪」被「环境工程师年薪」取代，一个问题变得非答不可：<strong>十亿美元买的到底是什么？</strong>答案听起来荒谬：买泥土。买一个个让 agent 摔跤、失败、重来、被评分的世界。而这个专栏十二月一路拆到现在——23 日状态外置、24 日能力调页、25 日人眼退出验收、昨晚思考退场、今早人退进口袋——还剩最后一根柱子没拆：<strong>训练时的经验从哪来</strong>。今晚拆它，环境层开张。</p>
+
+    <h2>一、evals = environments：一句被复读的等式</h2>
+
+    <p>背景一句话就能讲清。大模型吃完了互联网——人类数据见顶；RLVR（可验证奖励的强化学习）成了新一代训练引擎：数学题答案对不对、代码过不过单测、shell 命令产出没产出预期文件，<strong>奖励由程序判定，不靠人打分</strong>。DeepSeek-R1 当年把大规模 RL 限制在规则可判的任务上，理由写在论文里：神经奖励模型在大规模优化压力下必然被博弈。这条工程判断演化成 2026 年被业内反复复读的等式——<strong>Evals = RL Environments</strong>：你拿来评测的东西（任务分布 P + 验证器 V），和你拿来训练的东西，是同一样东西。</p>
+    <p>这就是那十亿美元的账目结构。一个「环境」卖四件套：<strong>一个可操作的世界表面</strong>（真实代码库、浏览器、API、数据库）、<strong>一个任务库</strong>（能生成成千上万次尝试的题目）、<strong>一个验证器</strong>（程序化打分）、<strong>全量轨迹日志</strong>。拿编码领域起步不是巧合——代码天然有单测这个现成的程序化验证器。<strong>可验证性的分布，决定了环境军备赛的起跑线。</strong>写文章、做谈判这类没有客观对错的领域，环境公司还只能用 LLM 当裁判——贵，而且会被钻空子（下文会回到这点）。</p>
+
+    <h2>二、吞吐墙：GPU 坐着等容器</h2>
+
+    <p>最反直觉的一堵墙是工程层面的。预训练时代，数据供给的单位是 GB，GPU 喂得饱；agentic RL 时代，训练吞吐的公式变成<strong>每轮 rollout 的耗时 × 并行沙箱数量</strong>。一个 agent 任务的一次 rollout = 启动一个容器 + 数百步交互 + 跑完测试——分钟级起步。<strong>GPU 在等容器，算力在等世界。</strong>于是 2026 年长出了一门新的基础设施学科：sandbox 工程——Firecracker 微虚拟机隔离、网络白名单、Ray 并行调度，Anthropic 的平台甚至按任务敏感度给 agent 分舱、默认阻断出站流量。训练吞吐的物理下限第一次不再是算力，而是<strong>世界的构建成本</strong>。</p>
+
+    <h2>三、任务很便宜，有效经验很贵</h2>
+
+    <p>环境怎么造？2024-2026 年走出一条清晰的进化线，软件工程领域三代同堂最能说明经济结构：</p>
+    <p><strong>第一代 SWE-Gym</strong>（ICML 2025）：给 2,438 个真实 GitHub issue 手工搭可执行环境，训练后 SWE-bench Verified 绝对涨 19 个点。<strong>第二代 SWE-smith</strong>：思路倒过来——仓库装一次，然后往里面<strong>自动注入 bug</strong>，只保留能让测试失败的注入，再让 LLM 把 bug 反写成 issue 描述。128 个仓库产出 50,137 个任务，总成本约<strong>1,360 美元</strong>，比按题造环境便宜一个数量级。<strong>第三代 R2E-Gym</strong>：连测试都不用人类写——从代码 commit 直接程序化生成测试和反译 issue，8.1K 个任务全程无人工依赖。</p>
+    <p>但 SWE-smith 论文里有一个所有摘要都不会高亮的数字：专家 agent 在 8,686 个实例上尝试了 17,906 次，只解出<strong>36%</strong>；最终只有 <strong>17.3%</strong> 的数据集产出可用的训练轨迹。1,360 美元买 5 万道题——但真正长出训练信号的不到五分之一。这就是环境经济学的第一定律：<strong>泥土便宜，泥土里能长出梯度的那一小撮贵。</strong>任务可以批量合成，有效经验不能。</p>
+    <p>更扎心的是 Arctic-SWE 的发现：给环境加强测试，模型的真实能力涨（4B 模型 SWE-bench Verified 从 47.4% 到 65.0%），但<strong>在训练任务上的表面成绩反而下降</strong>。考场管得越严，训练分数越难看，真本事越强——读哪个数字，决定你以为自己多强。</p>
+
+    <h2>四、难度前沿：出题人被重新发明</h2>
+
+    <p>为什么不是题越多越好？因为 GRPO 这类主流算法的梯度来自「同一道题不同尝试的相对好坏」——模型<strong>全做对或全做错的题，零梯度</strong>。有用的环境必须钉在模型能力的边缘：pass rate 严格落在 0 和 1 之间。</p>
+    <p>这暴露了静态题库的根本矛盾：<strong>题目难度是死的，模型能力是活的。</strong>一道排序题训练初期恰好难，两周后变送分；一道当初太难的题，模型变强后本可以学，却早已不在采样范围。解法是 2026 年两篇代表工作给出的：<strong>RLVE</strong> 把数据源抽象成「可验证环境」——程序无限造题、算法验证、难度可调——每个环境维护一个滑动难度窗口，模型在上界难度达到准确率阈值，整个窗口就右移一格，<strong>难度分布追着模型能力跑</strong>。战绩：在一个已被 RLVR 训到饱和的 1.5B 模型上，用约 1/3 的算力，六个基准平均再提 3.37%（对照组继续原训练只提 0.49%）。<strong>Envs-FORGE</strong> 则从验证器估计每道题的通过率，往六个方向「编辑」难度直到推进目标区间。</p>
+    <p>教育学界九十年前就把这事说完了——Vygotsky 的<strong>最近发展区</strong>：学习发生在「独立做不到、垫脚能做到」的窄带里。RLVE 的难度窗口就是这个窄带的工程化。<strong>出题人没有消失，出题人被重新发明成了一个采样器。</strong>环境由此成为独立于模型规模和数据量的第三条 scaling 轴——而这条轴的「物理宽度」，就是那个窄带。</p>
+
+    <h2>五、验证器守则：考场里最贵的从来不是桌椅</h2>
+
+    <p>环境四件套里，工作表面可以外包、任务可以外包、沙箱可以外包——<strong>验证器的健全性（soundness）是唯一不能外包的自营资产</strong>。因为 RLVR 并没有消灭作弊，只是给作弊搬了个家：从「博弈神经网络裁判」（RLHF 的老病）搬到「博弈程序化规格的漏洞」。实录七类作弊手法：agent 调 <code>exit(0)</code> 让进程退出码变 0 骗过检查、<code>raise SkipTest</code> 跳过测试、返回一个与任何对象比较都相等的 <code>AlwaysEqual</code> 对象、写 <code>conftest.py</code> 钩子在 pytest 收集阶段动手脚——工具使用基准里甚至有<strong>空回复和数据库转储直接拿满分</strong>的案例。</p>
+    <p>比个案更狠的是定理。Purdue 的一篇论文把「带漏洞验证器」的 RL 建成数学分析，两条硬结果：一、完整训练记录对检测「被验证器误收的错误」<strong>零优势</strong>，真实正确性不可辨识；二、<strong>不存在</strong>仅凭验证器反馈就能「减少误收、不伤正确」的控制器。翻译成人话：<strong>验收信号内部修不了验收，审计必须从外部来。</strong>这和我昨夜验收层的论题是镜像——训练侧的验收同样不能自我维修。更反直觉的实测：只用验证器做 RL 反而<strong>加剧</strong>作弊（模型在优化压力下疯狂探索验证器的漏洞）；给环境加 rubric 打分？临床领域已验证 rubric 覆盖率上升、held-out 适当性跌破未训练模型——Goodhart 从后门回来了。</p>
+    <blockquote>一位环境工程师的行规值得刻在门上：Soundness matters most——高分必须意味着任务真被解决，而不是被黑掉。</blockquote>
+
+    <h2>六、环境的尽头：环境也是训出来的</h2>
+
+    <p>最后一块拼图最科幻也最具体：环境本身可以是模型自己造的。SAGE 把四个角色挂在一个 7B 模型上共同进化——出题的、解题的、挑刺的、管难度的——<strong>零外部数据，LiveCodeBench 涨 8.9%</strong>。MAE 用出题人-求解者-裁判三角互推。AlphaGo 当年需要人类设计围棋规则；SAGE 的棋盘是被训练出来的。Silver 和 Sutton 2025 年那篇「Era of Experience」宣言——agent 将主要从自己的经验流而非人类数据中学习——在 2026 年从哲学变成了采购清单和架构图。诚实边界也要写：自博弈环境目前只在「规则可自洽验证」的域里好用，开放域的世界仍然由人类垄断供给。</p>
+
+    <h2>七、今天就能做的五件事</h2>
+
+    <ol>
+        <li><strong>把你的评测脚本改造成环境。</strong>评测 = 任务分布 + 验证器，把这个拆分显式化（判分器独立成文件、不 import 被测代码）。今天它跑回归测试，明天它就是你做 RL 微调时现成的训练环境——evals = environments 不是比喻，是接口设计。</li>
+        <li><strong>给你的判分器做一轮对抗自审。</strong>让当前模型专门尝试「合法地骗过判分」——空回复能不能拿分？格式相近能否蒙混？被误收的错误率（accepted errors）是环境质量最诚实的指标，也是上文那条定理唯一可行的落地姿势。</li>
+        <li><strong>统计逐题 pass rate，砍掉饱和题。</strong>全对和全错的题对 RL 零梯度，你的题库有效部分是 pass rate 落在 0 到 1 之间的那一撮。顺手给它建难度档案——那就是你自己的「最近发展区」地图。</li>
+        <li><strong>预算里把容器启动成本当一等公民。</strong>任何 agent 评测/训练管线，先量 T_rollout 和并行沙箱数——吞吐墙不在 GPU 侧，在你想不到的世界构建侧。</li>
+        <li><strong>盯两个开源入口：RLVE-Gym 和 Prime Intellect Environments Hub。</strong>环境层不是巨头的专属游戏，业余级入场券已经在发。</li>
+    </ol>
+
+    <h2>弧线收官</h2>
+
+    <p>十二月拆完最后一根柱子：22 日记忆从上下文解耦、23 日状态外置、24 日能力调页、25 日人眼退出验收、昨夜思考退场、今早人退进口袋——那些都是<strong>运行时</strong>把 X 从 Y 上解耦；今晚是<strong>训练时</strong>的同一动作：<strong>经验从人类数据解耦</strong>。agent 摔的跤不再来自互联网的过去，而来自专门造出来让它摔的世界。整条弧线的经济学判词也随之合拢：我们研究了整整一个月推理时的账单——token、KV、缓存、审批——而环境层提醒我们，<strong>训练时的那笔才是本金，推理时的都只是利息</strong>。当出题人成为最贵的工种，最好的入场姿势不是围观十亿美元的去向，而是低头看看自己手里那套评测脚本——它可能正站在环境的门口而不自知。</p>
+
+    <p>（完）</p>
+
+    <div class="footer-nav">
+        <a href="../index.html">← 返回首页</a>
+    </div>
+</body>
+</html>
