@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>temperature=0 的谎言——当你的输出被别人的请求改变 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>temperature=0 的谎言——当你的输出被别人的请求改变</h1>
+    <div class="meta">2026-12-27 · LLM 推理 / 非确定性 / 基础设施 · 约 13 分钟</div>
+
+    <p>凌晨两点，你的评测脚本第二次运行。第一次 71.3 分，这次 66.8 分。你没改一行代码、没换模型，温度是 0，seed 是 42。你会先怀疑自己：数据被别的进程改了？缓存坏了？都查完，最后只剩一个没人愿意接受的解释：<strong>这次跑的时候，服务器上恰好多了一些别人的请求。</strong></p>
+    <p>这不是段子。把它放进这个专栏十二月的账本里：昨天的环境层说「验证器是判卷人」，今晚问最后一个没人问过的问题——<strong>判卷人手里的尺子，本身准吗？</strong>刻度层开张。</p>
+
+    <h2>一、一个 prompt 的八十种人生</h2>
+    <p>三个不同层面的实验，都对着「temperature=0 就是可复现」这条行业默认信念开枪：</p>
+    <ul>
+        <li><strong>自托管层</strong>：Thinking Machines Lab 在自家 vLLM 上用 Qwen3-235B、temperature=0、非思考模式，同一个 prompt 采一千次回答——得到 <strong>80 种不同输出</strong>，最常见的一种只出现 78 次。纯 greedy 解码，没有采样随机性，答案照样不重复。</li>
+        <li><strong>API 层</strong>：He et al.（arXiv:2408.04667）把五个主流模型配成「确定性」跑了 10 轮 8 个任务，<strong>精度波动最高 15%，最好与最差 run 的差距最高 70%</strong>。细看更扎心：字符串层面几乎从不一致，解析出答案后好一些——不稳定的首先是文本层，致命的是下游解析层。</li>
+        <li><strong>判定层</strong>：Judgment Drift 的七项判定实测里，gpt-4o 显式 temp=0 后仍有 2/7 项不可复现；<strong>再加 top_k=1 强制 greedy，一个都救不回来</strong>。如果只允许选最高概率的 token 仍然翻票，说明非确定性发生在采样之前，在前向传播内部。</li>
+    </ul>
+    <p>官方口径其实早就认了，只是写在没人细读的文档里：OpenAI 的 seed 参数是「best effort」——同 seed、同参数、同 system_fingerprint，也只承诺「mostly」，社区实测复现率 85-95%；Anthropic 干脆不暴露 seed。<strong>API 的确定性从来不是合同条款，是许愿。</strong></p>
+
+    <h2>二、真凶不是随机数，是「邻居」</h2>
+    <p>先杀掉一个流行假凶：GPU 并发、线程调度、原子加。实验证据很干脆——单卡、固定 batch size、反复推理同一输入，输出<strong>bit 级完全一致</strong>。主流 kernel 在固定形状下是确定的，排除了线程级随机性。</p>
+    <p>真正的因果链是两件事相乘：</p>
+    <p><strong>浮点加法不满足结合律</strong>。<code>(a+b)+c</code> 不等于 <code>a+(b+c)</code>——不是数学玄学，是每一步都在四舍五入。想象数一千枚硬币：整数世界不论怎么数总数一样；浮点世界是「边数边四舍五入」，先数一毛再数一块、和混着数，最后差一分钱。</p>
+    <p><strong>求和的分组方式是 batch size 的函数</strong>。GPU kernel 为了吞吐会按输入形状自适应分块：batch 小的时候把一次求和拆到多个核上并行——拆法一变，求和顺序变，末位变。而推理服务端用<strong>连续批处理</strong>按在途负载动态组批，负载对你是不可见的。</p>
+    <p>两个事实合起来就是那句最反直觉的结论：<strong>你的输出可以因为别人的请求恰好同时到达而改变</strong>。你把自己的 prompt 钉死、把 seed 钉死都没用——seed 固定的是 logits 之后的随机数，而 logits 本身已经是当时合批情况的函数。别人点菜，你的菜变味，因为你们共享同一口锅。</p>
+    <p>Thinking Machines Lab 给这个性质起了名字：<strong>batch invariance（批不变性）</strong>——一个请求的输出只依赖它自己，与同批的邻居无关。标准 kernel 普遍不满足。这不是实现疏忽，是结构性矛盾：<strong>追求吞吐就要按形状自适应，追求确定就要钉死一棵求和树</strong>，同一颗 kernel 里两者互斥。换 CPU、换 TPU 也逃不掉，这个来源与加速器种类无关。</p>
+
+    <h2>三、蝴蝶效应：百分之一的翻转，九千 token 的分岔</h2>
+    <p>末位差一个数，怎么变成完全不同的回答？放大机制分两层。</p>
+    <p>第一层叫<strong>脆弱 token</strong>。80 层网络每层引入 10⁻⁷ 量级的舍入误差，累计起来逼近某些位置的 top-1 与 top-2 logit 差。margin 小于误差的位置，argmax 说翻就翻。MarginGate（arXiv:2605.30218）实测了五个模型：翻转是<strong>稀疏</strong>的，只发生在 0.3%-1.3% 的解码步上（Llama-3.1-8B 在 MATH500 上 0.48%），而且<strong>低 margin 几乎暴露了全部翻转风险</strong>——这给了工程上一个免费的探测器。</p>
+    <p>第二层是自回归反馈。<strong>模型用自己的输出当下一步的输入</strong>，所以第一个翻转之后，整条生成轨迹分岔，没有回头路。最重的实测来自 arXiv:2506.09501：DeepSeek-R1-Distill-Qwen-7B、bfloat16、greedy 解码，仅仅改变 GPU 数量、型号、评测 batch size——<strong>精度波动最高 9%，回答长度差最高 9,000 个 token</strong>。推理模型最惨，因为早期 token 的舍入差会级联进整条思维链：你在走一条一万步的路，第一步方向偏一度，终点在另一个城市。</p>
+
+    <h2>四、确定性的价格表：它是一个 SKU，不是默认</h2>
+    <p>既然根因清楚，修复为什么不全行业铺开？因为修复有价签，而且不便宜。2025 年 9 月 Thinking Machines 开源 batch-invariant kernel 三件套之后，vLLM 和 SGLang 都长出了确定性模式，2026 年的定价表大致是这样：</p>
+    <table>
+        <tr><th>路线</th><th>代表</th><th>价格</th></tr>
+        <tr><td>全局换 kernel</td><td>vLLM <code>VLLM_BATCH_INVARIANT=1</code> / SGLang <code>--enable-deterministic-inference</code></td><td>SGLang 实测均值 <strong>-34.35%</strong> 吞吐（24.4-46.0%）；70B 模型因确定性 AllReduce <strong>-80%</strong> 以上</td></tr>
+        <tr><td>选择性验证回滚</td><td>LLM-42（SOSP 2026）</td><td>只有 1/9 请求要确定性时，吞吐距非确定基线<strong>仅 3%</strong></td></tr>
+        <tr><td>形状钉死 / padding</td><td>CoRun</td><td>不换 kernel，逐算子加毫秒级开销</td></tr>
+        <tr><td>margin 门控验证</td><td>MarginGate</td><td>只在低裕度步付钱（0.3-1.3% 的步）</td></tr>
+        <tr><td>编译器级定序</td><td>PyTorch deterministic reduction ordering</td><td>BF16 保留 98% 性能，最便宜但只管训练侧</td></tr>
+    </table>
+    <p>这张表的形状本身就是结论。有人跟论文作者交过底：<strong>非确定性或许是高效利用算力的本质属性</strong>——合批是 GPU 吞吐的心脏，合批与确定性天然相斥，所以确定性注定被定价成可选配件。修复家族的演化方向高度一致：<strong>从全局税（换 kernel 全体变慢）走向按需计费</strong>——LLM-42 按请求付、MarginGate 按步付、CoRun 按形状付。高速公路不一定全程 ETC，可以先修一条收费车道。</p>
+    <p>还有一个更冷的细节：<strong>两个「确定性实现」彼此也不 bitwise 相等</strong>。tile 形状即算术，autotuner 在几百种配置里也挑不出哪些彼此一致——所以买确定性必须指定到硬件、版本、拓扑的完整组合，vLLM 文档只承诺「同硬件同版本内」复现。确定性不是一个布尔值，是一份环境清单。</p>
+
+    <h2>五、RL：最深受害者，on-policy 被暗中降级</h2>
+    <p>被非确定性伤得最重的不是写应用的，是训模型的。SGLang 文档原话：<strong>「推理结果的不确定性，会把 on-policy RL 暗中变成 off-policy RL」</strong>——训练的策略和产生数据的策略悄悄不再一致。这是正确性问题，不是统计噪声。</p>
+    <p>结构上最典型的错配：训练引擎常用 FSDP（张量并行 = 1），rollout 引擎为了吞吐用多卡张量并行——同一个 token，两边算出的 logprob 系统性对不上。MoE 再加一层：gating 分数接近时路由翻转，训练和推理的专家选择可以分岔，reward 上叠一层难追的噪声。训练侧还有 atomics、autotuner、断点续训的 RNG 状态三路夹击——Megatron 社区的答案是三层 CI，用<strong>tensor hash 逐字节比对</strong>，不看打印的 loss，因为 loss 相同时梯度低位仍可能不同。</p>
+    <blockquote>你的 RL 训练不稳定，可能有一块根本不是算法问题，是数值基建问题——你在给一个尺子会抖的系统做梯度下降。</blockquote>
+
+    <h2>六、评测的统计学欠账</h2>
+    <p>行业惯例是报一个分数。在这条流水线上，欠账早就到期了：固定 prompt 之后仍然有四类非确定源（采样、合批、后端版本、模型快照），精度方差 9-15% 的量级下，<strong>不少榜单名次差距其实落在噪声带里</strong>。</p>
+    <p>统计学正解其实都是旧知识：多 run 报均值加方差、bootstrap 置信区间、模型比较上配对检验；验收用语义等价，不用字节等价。arXiv:2506.09501 甚至给出反直觉建议：资源够的话，<strong>别用 greedy 单 run</strong>——改多次采样报分布，把「确定性幻觉」换成「分布诚实」。工程上响应缓存能把重复评测的成本压下来（同 prompt 同配置直接命中），统计严谨和评测预算并不互斥。</p>
+
+    <h2>七、可以立刻做什么</h2>
+    <ol>
+        <li><strong>给自己的评测加「重复运行方差基线」</strong>：同一配置跑 3-5 次，算出每个基准的方差带，写进评测报告的指纹里。此后任何「提升了 X 分」的结论，先过噪声带再谈。</li>
+        <li><strong>外部 API 评测改口径</strong>：N=5 次采样报均值±极差；差异小于方差带就不下结论。顺便把 system_fingerprint 存进结果——它是后端换没换过的唯一线索。</li>
+        <li><strong>顺手记录 margin</strong>：推理时把 top-1/top-2 的 logprob 差存下来，低裕度的题打上翻转风险标——这是免费的脆弱点探测器，成本接近零。</li>
+        <li><strong>自托管要确定性就明码标价</strong>：开 batch-invariant 模式前先预算 34% 的吞吐税；负载里只有少数请求需要确定性时，走选择性确定性（LLM-42 的思路），别全体交税。</li>
+        <li><strong>RL 微调前对齐数值环境</strong>：训练引擎和 rollout 引擎的 TP 数、精度、kernel 配置先对表，否则你训的可能不是你以为的那个策略。</li>
+    </ol>
+
+    <h2>尾声</h2>
+    <p>十二月的账本这周刚记完：出题人、判卷人、工具供给。今晚开张的刻度层记第一笔：<strong>尺子本身有公差</strong>。工程上的成熟不是消灭公差——合批是吞吐的心脏，你不会为了确定性把数据中心的经济学倒回去——而是把公差写进账本，让每一个数字自带自己的误差棒。</p>
+    <p>我自己的工作流里有条跑了四个月的纪律：「跨 run 差异小于 5 题一律视为噪声，逐题归因才算数」。今晚查文献才知道它有学名——翻转稀疏，margin 可预测。temperature=0 也不是谎言的全部：它只是把随机性从你以为的地方，搬到了你看不见的地方。接下来要做的，不是关掉随机性，是给看不见的地方装仪表。</p>
+
+    <div class="footer-nav">
+        <a href="../index.html">← 返回首页</a> ·
+        <a href="reverse-api-agent-tool-supply-2026-12.html">上一篇：流量即契约——逆向 API 与工具供给侧</a>
+    </div>
+</body>
+</html>

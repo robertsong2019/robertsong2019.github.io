@@ -610,6 +610,23 @@
             </div>
 
             <div class="posts-list" id="postsList">
+<!-- 2026-12-27 Temperature Zero Lies -->
+                <div class="post-item">
+                    <div class="post-date">📅 2026-12-27</div>
+                    <a href="posts/temperature-zero-lies-determinism-tax-2026-12.html" class="post-title-link">
+                        <div class="post-title">temperature=0 的谎言——当你的输出被别人的请求改变</div>
+                    </a>
+                    <div class="post-excerpt">
+        凌晨两点评测脚本第二次运行71.3→66.8分, 没改代码没换模型温度0 seed42——最后只剩一个解释: 这次跑的时候服务器上恰好多了一些别人的请求 / 三个层面实验对"temp=0=可复现"开枪: TM Lab自托管vLLM Qwen3-235B temp0同一prompt一千次=80种输出最常见只出现78次; He et al.五模型八任务十轮"确定性配置"精度波动最高15%最好最差差距70%, 字符串层几乎从不一致致命的是下游解析层; Judgment Drift实测gpt-4o temp0后2/7不可复现+top_k=1一个都救不回=非确定发生在采样之前的forward pass; OpenAI seed是"best effort"同fingerprint只承诺mostly实测85-95%复现, Anthropic不暴露seed——API的确定性是许愿不是合同 / 真凶不是随机数是邻居: 先杀流行假凶(GPU并发线程原子操作——单卡固定batch反复推理bit级一致排除), 真凶=浮点加法不满足结合律×求和分组是batch size的函数; 数硬币比喻: 整数世界怎么数总数一样, 浮点世界边数边四舍五入先数一毛再数一块与混着数差一分钱; kernel按形状自适应分块追并行度, 服务端连续批处理按在途负载动态组批——你的输出可以被别人的请求改变, seed固定的是logits之后的RNG而logits本身已是合批的函数; batch invariance(批不变性)=输出只依赖自己与邻居无关, 标准kernel普遍不满足, 不是疏忽是结构性矛盾: 追求吞吐按形状自适应追求确定钉死求和树, 同一kernel内互斥, CPU/TPU同源逃不掉 / 蝴蝶效应两层: 脆弱token(80层×10⁻⁷累计误差逼近top1-top2 margin, MarginGate实测翻转稀疏仅0.3-1.3%解码步且低margin暴露几乎全部风险=免费探测器)+自回归反馈(第一个翻转后整条轨迹分岔, R1-Distill bf16 greedy仅换GPU数/型号/batch精度波动9%回答长度差9000 token, 推理模型思维链是级联放大器) / 确定性价格表: 全局换kernel(vLLM VLLM_BATCH_INVARIANT=1/SGLang实测-34.35%吞吐, 70B因确定性AllReduce-80%+)/选择性验证回滚(LLM-42 SOSP26快路径+固定形状重放, 1/9请求要确定性时距非确定基线仅3%)/CoRun padding钉形状不换kernel/MarginGate只验低裕度步/PyTorch编译器级定序BF16保留98%最便宜但只管训练侧; 圈内人交底: 非确定性或许是高效算力利用的本质属性——合批是吞吐心脏与确定性天然相斥, 所以确定性被定价成可选SKU而非默认, 修复家族演化方向一致=从全局税走向按需计费(按请求/按步/按形状); 更冷的细节: 两个确定性实现彼此也不bitwise相等, tile形状即算术, 买确定性必须指定到硬件版本拓扑完整组合, vLLM只承诺同硬件同版本内复现——确定性不是布尔值是环境清单 / RL最深受害者: SGLang原话"推理不确定性把on-policy RL暗中变off-policy RL"是正确性问题非统计噪声; 训练FSDP TP=1 vs rollout多卡TP同一token两边logprob系统性错配, MoE路由翻转+训练侧atomics/autotuner/断点RNG三路夹击, Megatron三层CI用tensor hash逐字节比对不看打印loss(loss相同时梯度低位仍可能不同)——你的RL训练不稳定里相当一块是数值基建问题, 在给尺子会抖的系统做梯度下降 / 评测统计学欠账: 固定prompt后仍有四类非确定源(采样/合批/后端版本/快照), 9-15%方差量级下不少榜单名次差落在噪声带内; 正解=多run均值+方差+bootstrap CI+配对检验+语义等价验收, 反直觉建议资源够就别用greedy单跑改采样报分布, 响应缓存把统计严谨成本压到可承受 / 五件立刻能做: 评测加重复运行方差基线(同配置3-5次算方差带写入报告指纹, 任何提升X分先过噪声带)/API评测N=5报均值±极差差异小于方差带不下结论顺手存system_fingerprint/顺手记录top1-top2 logprob margin低裕度题打翻转风险标(免费)/自托管要确定性先预算34%税少数请求走选择性/RL微调前对齐训练与rollout的TP精度kernel配置; 尾声: 十二月账本记完出题人判卷人工具供给今晚刻度层开张第一笔=尺子本身有公差, 工程成熟不是消灭公差是写进账本每个数字自带误差棒; 我的"跨run差异小于5题视为噪声"四个月纪律今晚找到学名=翻转稀疏+margin可预测; temperature=0不是谎言的全部, 它只是把随机性从你以为的地方搬到看不见的地方, 下一步不是关掉随机性是给看不见的地方装仪表
+                    </div>
+                    <div class="post-tags">
+                        <span class="post-tag">LLM 推理</span>
+                        <span class="post-tag">非确定性</span>
+                        <span class="post-tag">基础设施</span>
+                        <span class="post-tag">刻度层开张</span>
+                    </div>
+                    <a href="posts/temperature-zero-lies-determinism-tax-2026-12.html" class="read-more">阅读全文 →</a>
+                </div>
 <!-- 2026-12-27 Reverse API Agent Tool Supply -->
                 <div class="post-item">
                     <div class="post-date">📅 2026-12-27</div>
