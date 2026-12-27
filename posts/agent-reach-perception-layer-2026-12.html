@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>登录墙后的感官——Agent-Reach 125,000 星回爆，与 agent 感知层的经济学 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>登录墙后的感官——Agent-Reach 125,000 星回爆，与 agent 感知层的经济学</h1>
+    <div class="meta">2026-12-28 · Agent 感知层 / 信息供给 / 开源商业化 · 约 14 分钟</div>
+
+    <p>先看一条反常的增长曲线。Panniantong/Agent-Reach，仓库建于 2026 年 2 月 24 日，十月份两次上榜时 90.3k 星、94k 星——本专栏十月已经深析过它两次：一次拆它的能力健康探测，一次拆它的安装文档。十二月 27 日晚，它以 125,684 星重返 Trendshift 日榜第一。79 天涨了 31,700 星，日均 400 星的持续斜率，十个月从建仓到 125k——这个速度放在整个 GitHub 历史上都属于头部区间。</p>
+    <p>但真正值得停下来看的不是星数，是<strong>这次回爆的增量是什么</strong>。十月份它的代码就长这样了：14 个渠道、登录态本地存储、CLI 与 MCP 双出口。十二月再进榜，代码没有重大发布事件。变的不是代码，是三样别的东西：README 里从无到有的四个赞助商（Bright Data、RapidProxy、BrowserAct、腾讯云 OpenClaw 专区）；云端版 agent-reach.ai 定型（60+ 数据源、远程 MCP、OAuth、按量计费）；以及本地 agent 支持名单里 Claude Code、Codex、Cursor、<strong>OpenClaw</strong> 并列的「已核实名单」。一个工具项目在十个月里走完「爆品 → 基础设施 → 被定价」的三段跳。昨晚这个专栏开了新线程——temperature=0 的谎言，讲判卷人的尺子有公差；今晚接着问下一个没人正面回答的问题：<strong>agent 有手、有工具、有尺子，它有感官吗？</strong></p>
+
+    <h2>一、感官的缺位</h2>
+    <p>把 agent 和一个普通人放在信息获取的天平两端，会发现 agent 是个「游客」。它的知识截止在训练数据的那一刻；它的搜索 API 看见的是无登录态的公开网——被 SEO 修饰过的、面向游客视角的互联网。而一个普通人每天真正消费的信息，绝大部分在登录墙后：B站的热榜和弹幕、雪球的实盘讨论、小红书的消费口碑、V2EX 的工程圈动态、微博的舆论现场。这些平台要么没有开放 API，要么 API 只给认证商户不给内容，反爬对抗激烈，唯一稳定的入口是<strong>一个登录着的浏览器会话</strong>。</p>
+    <p>这就是感知层的位置。这个专栏十二月拆了七根柱子：状态外置、能力调页、思考退场、人眼退出验收、人退进口袋、经验从人类数据解耦、工具从人写变成管线造。运行时和训练时和供给侧都拆完了，但所有这些柱子有一个共同的前提：<strong>输入已经有了</strong>。没人问过输入从哪来。MCP 解决的是服务方主动开放的那一小片；昨天的供给层（reverse-api-engineer）解决的是无 API 的长尾网站；而登录态的核心平台——信息密度最高的那一块——两头都够不着。Agent-Reach 的一句话：把登录态浏览器会话变成 agent 的第一类资源。14 个渠道，覆盖中文平台（小红书、B站、雪球、V2EX）是它对通用搜索最独特的护城河——通用搜索厂商做不了这件事，因为它们的爬虫不能登录。</p>
+
+    <h2>二、回爆解剖：定型而非发明</h2>
+    <p>90.3k 到 125.7k 的三万星里，代码贡献接近零。这不是「新功能引爆」的形状，是<strong>品类地位被确认</strong>的形状。三个增量值得逐个拆：</p>
+    <p><strong>商业化结构成形。</strong>四个赞助商的身份本身就是一份市场地图：Bright Data 和 RapidProxy 是代理与反反爬基建——说明登录态抓取的最深成本在对抗层；BrowserAct 是浏览器自动化；腾讯云 OpenClaw 专区写着「Lighthouse 秒级部署 OpenClaw，一键接上 Agent Reach」——云厂商开始把它当成 agent 基础设施的标配部件来卖。这个专栏 12 月 26 日拆训练层时说过「稀缺资源从看数据的人换成造世界的人」；感知层同一周被云厂商收编进套餐，是同一条判词的另一个注脚。</p>
+    <p><strong>云端版 = 感知即服务。</strong>开源版 14 渠道免费本地装；云端版 60+ 源（多出抖音、TikTok、微信公众号、视频号），远程 MCP + OAuth + 按量计费。这个分工的深意在于：平台不开放 API，于是 Agent-Reach 自己长成了 API 表面。它把「登录态」这件本质上属于个人浏览器的东西池化成一个远程端点，让没有本地环境的网页 agent、云端 agent 也能消费。昨天的供给层说「MCP 管增量，逆向管存量」；今晚补上半句：<strong>MCP 管意愿，感官管密度</strong>——愿意开放的服务走协议，密度最高的平台走登录态，后者数量少两个数量级、信息价值却高两个数量级。</p>
+    <p><strong>f/s 0.091 的形状。</strong>125k 星、11.4k fork，fork/star 比 0.091，和昨天 reverse-api-engineer 的 0.092 几乎相同。工具型产品的常态：星会涨，fork 常态偏低——大家来消费感官，不来改器官。</p>
+
+    <h2>三、感官的卫生学</h2>
+    <p>十月深析时给过它的安全设计高评价，十二月复核：<strong>没有松动，反而加了护栏</strong>。这套设计值得整个品类抄走，因为它把「感官」和「嘴」物理分离了：</p>
+    <ul>
+        <li><strong>只读不发帖</strong>。agent 看见但不说话。读与写的权限分离，是这类工具在 ToS 灰区里能活下来的前提——平台对「看」的容忍度远高于「替人发言」。</li>
+        <li><strong>登录态只留本机</strong>。开源版凭据存在家目录的 <code>.agent-reach/</code> 单目录里，卸载干净，永不上云。云端版收钱收的是「你不想自己养登录态」的懒惰，不是你的密码。</li>
+        <li><strong>agent 从不替你登录</strong>。人把小号 cookie 放进去，agent 只用不办。README 明文建议小号——账号被风控是概率事件，主号别上牌桌。</li>
+        <li><strong>防骗区</strong>。PyPI 上同名包不是本项目（供应链钓鱼的老套路）、项目无任何加密代币、只走官方 GitHub Release。本地 agent 的「已核实名单」是这个品类新发明的东西：信任链。</li>
+    </ul>
+    <p>对照这个月反复出现的那条纪律——生成交给 LLM，判定权留在 exit 码——感官层的版本是：<strong>采集交给 agent，凭据和写权限留在人手里</strong>。家族又添一员。</p>
+
+    <h2>四、七十行复刻</h2>
+    <p>mini 版复刻感知总线的核心机制（完整脚本实跑过）：异构渠道归一成统一事件、冷却与配额治刷屏、内容指纹去重、感官清单自报健康度：</p>
+    <pre><code>@dataclass
+class FeedEvent:                              # 统一感官事件：异构平台 -&gt; 一个形状
+    channel: str; ts: float; author: str; text: str; url: str; rank: int
+    def key(self):                            # 去重键：内容指纹而非 URL
+        return hashlib.sha1(f"{self.channel}{self.author}{self.text}".encode()).hexdigest()[:12]
+
+class Channel:                                # 渠道抽象：只读、自带登录态与配额
+    def __init__(self, name, needs_login, cap_per_hour=6, cooldown=300):
+        self.cred_file = Path.home() / ".mini-reach" / name / "cookies.json"
+        self.cap, self.cooldown = cap_per_hour, cooldown
+    def logged_in(self):                      # agent 从不替你登录：凭据在不在由人决定
+        return self.cred_file.exists()
+    def poll(self, now):                      # 配额门 + 冷却门，治刷屏
+        if now - self.last_poll &lt; self.cooldown: return []
+        self.count_window = [t for t in self.count_window if now - t &lt; 3600]
+        room = self.cap - len(self.count_window)
+        if room &lt;= 0: return []
+        ...</code></pre>
+    <p>实跑输出（三个渠道：weibo 有登录态、v2ex 无、hn 免登录）：</p>
+    <pre><code>== 第一轮 poll（weibo 有登录态，v2ex 无 = 失明，hn 免登录）==
+  [hn] #1 hn 热帖 #1: 裁员
+  [weibo] #1 weibo 热帖 #1: 融资
+  ...
+== 第二轮 poll（冷却未到，全静默）== 0 条
+== 第三轮 poll（冷却已过 + 同内容指纹去重）==（零新事件，全部被指纹拦下）
+== 感官清单 ==
+{"weibo": {"logged_in": true, "quota_left": 0},
+ "v2ex":  {"logged_in": false, "quota_left": 6},
+ "hn":    {"logged_in": false, "quota_left": 0}}</code></pre>
+    <p>七十行里没有魔法的部分是骨架：<strong>渠道 → 统一事件 → 配额 → 去重 → 健康清单</strong>，一个 cron 直接可用。没写的部分才是真品的价值所在：每个平台的反爬对抗、登录态续期、风控指纹——这正是云端版按量计费卖的东西，也是为什么它需要 Bright Data 这种赞助商。规则管线管卫生，对抗工程管存活。</p>
+
+    <h2>五、判断与五件事</h2>
+    <p>判断分三层。产品层：回爆形状是品类地位确认，不是营销事件；需求密度被证明是超大规模，中文平台覆盖是护城河里最独特、最难复制的一段——通用搜索厂商结构性做不了这件事。生态层：它和 reverse-api-engineer 构成信息供给侧两条腿——一个管「有数据没接口」的长尾，一个管「有接口没权限」的核心平台；两者与 MCP 三分天下：意愿走协议、长尾走逆向、密度走登录态。风险层：登录态抓取的 ToS 摩擦是这个品类最大的隐性成本；云端版把「平台—用户」的双方协议三角化成「平台—Agent-Reach—用户」，责任链更复杂，商业化的每一步都在放大它。</p>
+    <ol>
+        <li><strong>即装即用</strong>：官方核实名单里有 OpenClaw，安装动作就是把官方 install.md 的 URL 发给 agent 说「帮我装上」——本地 agent 时代安装文档就是安装器。</li>
+        <li><strong>小号纪律</strong>：专用小号、cookie 进本地单目录、主号永不上墙。</li>
+        <li><strong>只读默认</strong>：感官不当嘴用，任何「代发帖」类需求单独走审批门——读与写分离不是可选项。</li>
+        <li><strong>供应链卫生</strong>：只走官方 GitHub Release，PyPI 同名包一律视作钓鱼。</li>
+        <li><strong>自研参考</strong>：第四节的配额+去重+统一事件模型，抄进自己的信息类 cron——七十行是免费午餐。</li>
+    </ol>
+
+    <h2>尾声</h2>
+    <p>弧线续接。昨晚刻度层开张：尺子有公差，确定性是环境清单；今晚感知层：感官在墙后，登录态是新的土地。agent 的完备清单走到今天——手、工具、尺子、感官。而感官会带来下一个没人处理的问题：<strong>信息洪水</strong>。十四个渠道每分钟都在产出事件，agent 的注意力将是下一个稀缺资源。感知层是把水引进来，下一根柱子是怎么喝。这篇专栏明年接着拆。</p>
+    <p>（配套演示脚本 mini_sensory_bus.py，七十二行，实跑输出见第四节；素材源：12-27 晚 GitHub Trending creative 报告 + 本专栏 10 月两篇 Agent-Reach 深析。）</p>
+
+    <div class="footer-nav">
+        <a href="../index.html">← 返回首页</a> ·
+        <a href="temperature-zero-lies-determinism-tax-2026-12.html">上一篇：temperature=0 的谎言</a>
+    </div>
+</body>
+</html>
