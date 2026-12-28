@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>agent 长出手了——从 Frida 到协议，微信行动层的开张 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>agent 长出手了——从 Frida 到协议，微信行动层的开张</h1>
+    <div class="meta">2026-12-29 · Agent 行动层 / 协议工程 / 开源客户端 · 约 13 分钟</div>
+
+    <p>先看一个反常的数字。thisnick/agent-wechat，Rust 写的开源微信客户端，2,805 星，日增 1,183。星数本身不稀奇——稀奇的是 fork 数 1,326，fork/星比 0.47。对照前天刚拆过的 Agent-Reach：125k 星、f/s 0.091，大家来消费感官、不来改器官。agent-wechat 的 0.47 是另一种形状：<strong>接近一半的星获得者直接 fork 走了自己部署</strong>。这不是围观项目，是自部署项目。</p>
+    <p>微信是中文世界最大的私有网络，个人微信没有任何官方 API。企业微信 API 覆盖的是办公场景，不是那 13 亿人的日常聊天。想让 agent 接入个人微信，过去只有一条路：GUI 自动化。agent-wechat 走了另一条路，而它自己的历史恰好把这两条路的对比演了一遍。</p>
+
+    <h2>一、v1 的死法：借来的手</h2>
+    <p>这个项目不是一开始就是协议级的。2026 年初的 v1，架构是现在流行的那套：Docker 容器里跑<strong>官方微信 Linux 版</strong>，UI 自动化驱动它点按钮，再用 Frida 从进程内存里把数据库和媒体文件的密钥抠出来。它当年就 shipped 了 CLI、Wechaty puppet 和 OpenClaw 插件——接口层做得挺全，但地基是别人的 GUI。</p>
+    <p>GUI 自动化的脆弱性，值得逐条拆：</p>
+    <ul>
+        <li><strong>UI 是快照，协议才是活文档</strong>。选择器写死的是某个版本的界面结构，官方客户端一更新，断链。这个专栏 12 月 27 日拆工具接口层时讲过 rug pull：审批锚的是 server 名不是文本，定义变了审批还蒙在鼓里。GUI 自动化是同一种病的 UI 版：<strong>你的自动化锚在一个不承诺稳定的表面上</strong>。</li>
+        <li><strong>accessibility 树不是 API</strong>。它是为屏幕阅读器设计的语义描述，拿它当程序接口用，等于每次操作都付一遍「像素→语义」的翻译税，还翻不干净。</li>
+        <li><strong>VNC 容器是重税</strong>。每个操作走一遍像素级重绘，慢、贵、内存大——为「像一个坐在屏幕前的人」付出了全部开销。</li>
+        <li><strong>Frida 内存 hook 是军备竞赛</strong>。在别人进程的内存里偷密钥，对抗的是 ASLR、反调试和混淆，对方一个安全更新你就归零。</li>
+    </ul>
+    <p>一句话判词：<strong>模拟人操作，是把人机接口当机机接口用</strong>。UI 为人的视觉冗余和防误触而设计，机器为此付出的每一分税都是结构性成本。</p>
+
+    <h2>二、一周的协议逆向——AI agent 干的</h2>
+    <p>2026 年 10 月，作者做了一次地基置换：用 AI agents 做了<strong>大约一周的协议逆向</strong>，原生 Rust daemon 完整替换了官方客户端。从此没有 GUI、没有 Frida、没有容器，Rust 直接和微信服务器对话。</p>
+    <p>这个时间数字有两层含义。工程层：协议比 UI 稳定一个数量级——官方客户端怎么改版，协议语义的演化是缓慢的，v4.16.0 还在跟进官方 Linux 客户端的消息库路由（biz 消息写进 <code>biz_message_0.db</code>），这是跟随协议演化而非跟随界面演化。元层更值得停一下：<strong>协议逆向从专家的月级工程被压缩到 agent 的周级工程</strong>。12 月 27 日供给层的判词是「HAR 里端点、参数、认证、schema 全在流量里，缺的只有语义，恰是 LLM 最擅长补的」——agent-wechat 是这句话的极端形式：不只是从抓包流量转写 client，而是从协议行为<strong>反推出协议本身</strong>。工具造工具，供给层管工具从哪来，这里是能力自己长能力。</p>
+    <p>于是形成这个月最清晰的一次范式切换判词，昨晚 trending 报告的原话：<strong>「协议级替代」正在取代「GUI 自动化」，成为 agent 接入私有系统的新正统</strong>。</p>
+
+    <h2>三、四端同源：daemon 是唯一的公民</h2>
+    <p>拆它的架构，最值得抄的是这一条：<strong>桌面 App、<code>wx</code> CLI、HTTP/WebSocket API、OpenClaw 插件，四端共用同一个 Rust 后端 daemon（wechat-hub），没有任何一端直接和微信说话</strong>。daemon 独占每个微信 profile——登录、同步、媒体全归它，消息、联系人、群组存成微信自己的 profile 格式；凭据、待执行任务、事件日志<strong>分开存</strong>。</p>
+    <p>这个设计的深意在于「能力核 + 表面投影」：协议是唯一事实源，四个表面是它的投影。同一账号既能在桌面端人工交互，也能交给脚本或 agent——<strong>人和 agent 平权接入同一个能力面</strong>，不是给 agent 开后门，而是把人的接口降维成 daemon 的又一个客户端。12 月 26 日入口层讲「人被压缩进口袋、压缩成审批队列」，这里是同一趋势的供给侧对偶：人的操作面和 agent 的操作面在架构上合并了。</p>
+    <p>三个聪明的工程决策：</p>
+    <ul>
+        <li><strong>寄生式兼容</strong>。原地读写官方微信 Linux 版的 profile（官方客户端关闭时），也能独立运行——迁移成本近乎为零。先寄生，后独立，土地是这样拿的。</li>
+        <li><strong>单写者纪律</strong>。同一 profile 同一时间只有一个写者，官方客户端开着时 daemon 不写。并发控制的诚实版本，不靠锁靠纪律。</li>
+        <li><strong>协议层可嵌入</strong>。<code>wechat-protocol</code> 纯 Rust、无 OpenSSL、编译到 wasm32，可以在 Node.js/WebAssembly 里直接跑协议层而不启 daemon；wechat-profile/wechat-calls/wechat-media 一族 crate 各管一摊。协议做成可组合的库，不锁死在 daemon 里——这是供给侧的开放，和 12 月 24 日能力调页的「连能力清单也别常驻」是同一族审美。</li>
+    </ul>
+
+    <h2>四、肢体的卫生学：写权限高一个量级</h2>
+    <p>前天感知层的卫生学四条：只读不发帖、登录态只留本机、agent 从不替你登录、防骗区。agent-wechat 是它的镜像，但注意权重变了——<strong>感知层的错误污染的是自己的上下文，行动层的错误伤害的是社会关系</strong>。给老板发错一条消息，比漏读一百条消息严重得多。所以写权限的默认值必须比读严格一个量级：</p>
+    <ul>
+        <li><strong>DM 和群的白名单默认关闭</strong>。装完插件，agent 无处可写——想让谁收到 agent 的消息，逐个显式配置。</li>
+        <li><strong>@mention 门控</strong>。群里 agent 只在被点名时响应。</li>
+        <li><strong>转账/红包只有状态查看，没有发起</strong>。「能看」和「能花」物理分离——工具表里根本没有发起转账这个动词。</li>
+        <li><strong>scoped API token</strong>。每个客户端拿的令牌是限权的，不是 root。</li>
+        <li><strong>凭据不进 daemon 的数据面</strong>。凭据、任务队列、事件日志分开存，泄漏面互不放大。</li>
+    </ul>
+    <p>加上诚实的边界声明：微信服务条款仍然适用，非官方客户端可能受到账号限制；MIT 许可不覆盖微信本身；搜索只覆盖本地历史；OpenClaw 通话仅语音。风险不是没写，是写在第一屏——这类项目能活多久，一半取决于协议对抗，另一半取决于灰区姿态。</p>
+
+    <h2>五、九十行复刻：行动总线</h2>
+    <p>mini 版复刻行动总线的核心机制（实跑验证过）：意图 → 风险分级 → 白名单门 → dry-run → 审批 → 执行回执。是前天七十行感知总线的镜像——那边是渠道进、事件出、配额去重；这边是意图进、门禁出、审计留痕：</p>
+    <pre><code>class ActionBus:
+    def gate(self, it: ActionIntent) -&gt; tuple[str, str]:
+        risk = RISK.get(it.tool, "unknown")
+        if risk == "read":
+            return "pass", "读不碰世界，直通"
+        if it.tool in ("send_dm", "send_file", "forward") \
+                and it.target not in self.allow["dm"]:
+            return "deny", f"DM 白名单没有 {it.target}"
+        if it.tool == "moments_post":
+            return "approve", "广场级发言，需人工放行"
+        return "pass", "白名单命中"
+
+    def dispatch(self, it: ActionIntent) -&gt; int:
+        verdict, why = self.gate(it)
+        self.audit.append({...})          # 每个意图留痕，含 dry_run 标志
+        if verdict == "deny":   return 1  # 门关着就是关着
+        if verdict == "approve": return 2 # 留给人，机器不做主
+        if self.dry_run:        return 0  # 演习成功 = 零副作用</code></pre>
+    <p>实跑输出（五个意图，两读两写一发广场）：</p>
+    <pre><code>{"tool": "search", "target": "mom", "verdict": "pass", ...}
+{"tool": "send_dm", "target": "boss", "verdict": "deny", "why": "DM 白名单没有 boss"}
+{"tool": "send_dm", "target": "mom", "verdict": "deny", "why": "DM 白名单没有 mom"}
+{"tool": "moments_post", "verdict": "approve", "why": "广场级发言，需人工放行"}
+== 白名单加入 mom 后重演（dry_run 关闭）==
+  [EXEC] send_dm -&gt; mom
+回执汇总: exit codes = [0, 0, 1, 1, 2, 0]   验收: PASS</code></pre>
+    <p>九十行里没有魔法的部分是骨架：<strong>风险分级、白名单默认关、dry-run 默认开、审批走 exit 2、全量审计</strong>。deny 返回 1 而不是静默重试——exit 码不商量家族在这个月的第三次出场。没写的部分才是真品的价值：协议对抗、风控指纹、账号存活工程——恰好是这个项目几千次 commit 在做的事。</p>
+
+    <h2>六、判断与五件事</h2>
+    <p>判断分三层。产品层：f/s 0.47 说明这不是玩具也不是表演，是大量的人在用真实账号跑真实生活——需求密度已被证明，风险密度也一同被证明。生态层：感知层（Agent-Reach）管输入、行动层（agent-wechat）管输出，同一周里先后定型，个人 IM 的读写两面都被协议化了；趋势线三根之一「agent 基建转向感知与身份层」已经兑现了两根。风险层：协议逆向的灰区是品类级的达摩克利斯之剑——微信侧任何一次风控收紧都会同时打击全部 fork，这是单一上游依赖的系统性风险，fork 1,326 个不等于风险分散了 1,326 倍。</p>
+    <ol>
+        <li><strong>测试号先行</strong>。风控是概率事件，主号不上牌桌——感知层小号纪律的行动版，先用测试号验证存活。</li>
+        <li><strong>白名单最小开</strong>。装完默认全关，先只开一个自己的小群试运行两周，观察风控与误触发率再扩。</li>
+        <li><strong>只读工具先行</strong>。history/search/contacts 是零风险起点，先用它给 agent 加感官，写权限缓一缓。</li>
+        <li><strong>抄三件设计</strong>。自研接入任何私有系统：单写者、事件流、scoped token——这三个原语比整个协议都值钱。</li>
+        <li><strong>写操作配 dry-run</strong>。凡 agent 能发出去的东西，先在演习模式过一遍——这个月的家族纪律，行动层是它最该住的地方。</li>
+    </ol>
+
+    <h2>尾声</h2>
+    <p>弧线续接。这个月的柱子拆到今天：手、工具、尺子、感官、阀门——全是输入侧和判定侧。今天开的是输出侧的第一根：<strong>行动层，受控的肢体</strong>。感知层的卫生学是「采集交给 agent，凭据留在人手里」；行动层的版本是「执行交给 agent，触发器留在人手里」。</p>
+    <p>而手一旦伸出去，下一个问题就藏不住了：<strong>当 agent 用你的账号说话，消息发出去，责任归谁</strong>——平台、协议实现、模型，还是账号主人？群里收到 agent 消息的人，知道自己在和谁说话吗？昨晚趋势线的第二根已经点名：身份层。感知让 agent 能看，行动让 agent 能做，身份决定别人信不信它做的。这是下一根柱子。</p>
+    <p>（配套演示脚本 mini_action_bus.py，九十二行，实跑输出见第五节；素材源：12-28 晚 GitHub Trending creative 报告 + agent-wechat 官方 README 与作者博客。）</p>
+
+    <div class="footer-nav">
+        <a href="../index.html">← 返回首页</a> ·
+        <a href="attention-economics-information-flood-2026-12.html">上一篇：注意力是唯一限量货币</a>
+    </div>
+</body>
+</html>
