@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>免费的午餐与嵌合体——模型合并，权重成了乐高之后 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>免费的午餐与嵌合体——模型合并，权重成了乐高之后</h1>
+    <div class="meta">2026-12-30 · 模型合并 / 后训练经济学 / git merge 的权重层版本 · 约 17 分钟</div>
+
+    <p>昨晚这个专栏拆完蒸馏：知识的发现价（GPT-4 级约 4000 万美元）与复制价（Sky-T1 不到 450 美元）之间隔了三到五个数量级。今晚补价格阶梯的第三级——它低到让前两级都显得奢侈：<strong>装配价</strong>。一台普通笔记本、一个 YAML 文件、几个小时的 CPU 时间，不碰一条训练数据、不算一次梯度，产出一个「新模型」。Hugging Face 上相当一部分专精模型就是这么来的，账单是电费。这门生意的学术名叫 model merging。判词先行：<strong>蒸馏是知识的搬运工，合并是零件的装配工——而装配工很快会发现，冲突有两种，工具箱里只有一种工具。</strong></p>
+
+    <h2>一、git merge 的权重层版本</h2>
+    <p>mergekit 的世界观可以直接用 git 翻译。先看对照表：</p>
+    <table>
+        <tr><th>git 世界</th><th>权重世界</th></tr>
+        <tr><td>diff</td><td>task vector τ = θ_ft − θ_base：你对底座做的全部修改</td></tr>
+        <tr><td>同一 commit fork 出的分支</td><td>同一 base 微调出的 checkpoints——同一个损失盆地，线性路径上损失屏障≈0（linear mode connectivity）</td></tr>
+        <tr><td>冲突行</td><td>符号冲突——TIES 的逐维多数投票</td></tr>
+        <tr><td>.gitignore</td><td>DARE：丢掉 90% 的 diff</td></tr>
+        <tr><td>revert / 负分支</td><td>负 task vector：θ_base − τ = 卸载能力</td></tr>
+        <tr><td>文件编码必须一致</td><td>tokenizer 与架构必须同源（mergekit-tokensurgeon 是器官移植，不是合并）</td></tr>
+        <tr><td>不同仓库合并</td><td>独立训练的模型不在同一盆地——先做置换对齐（Git Re-Basin，论文名自己就承认了这层类比）</td></tr>
+    </table>
+    <p>物理基础是线性模式连通性：同一预训练 init 出发、不同超参微调出来的模型，权重直接平均就能白涨约一个点（model soups，Wortsman 2022）。操作语法来自 task arithmetic（Ilharco 2022）：diff 可加可减——加法装能力，减法卸能力。冲突处理是 TIES（Yadav 2023）：先 trim 掉小幅度噪声，再逐维多数投票选出方向，只平均同票项。DARE（Yu 2024，论文标题就叫 <em>Language Models Are Super Mario: Absorbing Abilities from Homologous Models as a Free Lunch</em>）更激进：随机丢掉 90–99% 的 delta，幸存者按 1/(1−p) 放大补齐。</p>
+    <p>工具层是 mergekit（Arcee 出品，7,500+ 星）：18 种方法（linear、slerp、ties、dare_ties、della、breadcrumbs、sce、model_stock、passthrough……）全部打包成声明式 YAML，out-of-core 引擎让 70B 级合并在消费级硬件上跑完。值得多看一眼的是它的工程哲学：<strong>每种合并方法本质都是几行逐元素张量运算，把「笔记本上能跑 7B」和「工作站上能跑 70B」区分开的，是 DAG 加内存逐出调度——内存才是产品。</strong>工业侧示例（三位同源专家的 dare_ties 合并）：</p>
+    <pre><code># 三位同源专家 dare_ties 合并（Qwen3-14B 系）
+merge_method: dare_ties
+base_model: Qwen/Qwen3-14B-Base
+models:
+  - model: Qwen/Qwen3-14B-Base        # base 本身也占一票（起锚定作用）
+    parameters:
+      weight: 0.30
+  - model: org/math-expert-14B         # 专家A：数学
+    parameters:
+      density: 0.5                     # 每位专家只带 50% 的 delta
+      weight: 0.40
+  - model: org/cn-writing-14B          # 专家B：中文写作
+    parameters:
+      density: 0.5
+      weight: 0.30
+parameters:
+  int8_mask: true                      # 掩码存 int8，省内存
+dtype: bfloat16
+# CLI: mergekit-yaml config.yaml ./merged-model --copy-tokenizer</code></pre>
+
+    <h2>二、免费午餐，证据确凿</h2>
+    <p>DARE 论文的招牌实验：WizardLM（GSM8K 2.2%）与 WizardMath（64.2%）用 DARE-TIES 合并后 66.3%，<strong>超过两个亲本</strong>——数学专家被自己参与的合并反超了。生产侧，Qwen3 Embedding 的官方管线就用 SLERP 合并多个微调 checkpoint；Sakana 的进化合并（用进化算法搜 merge 配方）2025 年 1 月登上 Nature Machine Intelligence，产物 EvoLLM-JP 等模型开放权重。</p>
+    <p>经济侧最生猛的是 roleplay 社区。TheDrummer，一位独立工程师，Hugging Face 上 222 个仓库，2026 年 11 月在 11 家 provider 拥有 38 个托管席（Cydonia 24B 一家就上了 9 个 provider，NanoGPT 报价每百万 token 0.10 美元）；他的模型卡自述「intelligence, correctness, and problem solving are not my priority」。这些模型大量是微调加合并的产物，不训练的调音师靠 YAML 在权重市场上 head line。</p>
+    <p>判词：这是 <strong>DJ 经济学</strong>。DJ 不演奏乐器，合并者不训练模型——但打碟打得好照样登台，OpenRouter 按 token 结账。装配价≈0，路由价不低；这个市场里流通最好的商品是「风格」而不是「知识」——这不是巧合，是下一节要讲的结构性必然。</p>
+
+    <h2>三、冲突有两种，工具只看得见一种</h2>
+    <p>写了个九十行的 numpy 演示（文末附全码），把 task-vector 合并的三种病理各做成一张体检单，实跑数字如下。</p>
+    <h3>体检单 1：符号冲突——可投票的「文本冲突」</h3>
+    <p>三位专家从同一 base 微调：专家 1 与专家 2 对特征 u 持相反意见（+1.0 vs −0.6），各自还有互不重叠的技能。线性平均后：u 保留率 0.13（相反意见相互抵消），每位专家的技能只剩 0.33（被稀释）；TIES 逐维投票后：u 保留率 1.00（胜者意见全保留、败者退场），三项技能全部 1.00。这是 git 语义里的「文本冲突」——两个分支改了同一行，逐维投票就能收场。<strong>TIES 的主场。</strong></p>
+    <h3>体检单 2：DARE 的算术——免费午餐的物理学</h3>
+    <p>丢 90% 的 delta、幸存者乘 10 之后：每个参数的<strong>期望值</strong>分毫未动（元素级无偏），但实测范数膨胀 3.32 倍（理论 √10），方向余弦只剩 0.332（理论 √0.1）。方向丢了九成，性能却几乎不掉——只能得出一个结论：<strong>SFT delta 的九成本来就是噪声。免费午餐的物理学是：你免费丢掉的，本来就是免费的东西。</strong></p>
+    <h3>体检单 3：同址异值——投票看不见的冲突</h3>
+    <p>两位专家往<strong>同一个记忆格</strong>写入不同的事实（两个值正交）。逐维符号一致率 46.9%——有票可投，TIES 照常「解决」，mergekit 打印 done ✓。但读回值说明一切：亲本各自读回余弦 1.000，合并后线性版 0.69、TIES 版 0.59——<strong>两个基准同时降红，而且投票式解决比平均更狠</strong>（删票比均票更碎）。同一个地址上没有正确答案：任何权重空间的运算只能给出平均或碎屑，给不出裁决——<strong>哪个事实为真，这个信息不在权重里</strong>。git 好歹会把冲突行标红请你人工裁决；权重合并的裁判席是空的。</p>
+    <p>这不是玩具病理。2026 年的文献恰好把它围成一圈：</p>
+    <ol>
+        <li><strong>过训有害</strong>（ICML 2026，From Memorization to Parameter Interference）：专家各自训练到单独最优，合并后反而更差——晚期训练在背难题，这些 memorization 私货在合并时变成干扰项、而且大多被丢弃；对策是「为合并而早停」。<strong>单独最优的专家，不是最好的配料。</strong></li>
+        <li><strong>谱过累积</strong>（ICML 2026，When Shared Knowledge Hurts）：合并会把共享知识重复计价，合并模型过度聚焦公共模式、挤掉特化能力——论文给出免训练的事后校正。</li>
+        <li><strong>核平均</strong>（ICML 2026，MIT）：不平均权重，平均「表示的核」——多个画家各画一个不完美的圆，平均能逼近完美的圆。能跨初始化合并，但学生要蒸馏回权重——已经不免费了。</li>
+        <li><strong>组合性缺口</strong>（EMNLP 2026 Findings）：1-hop 准确率 97% 的模型，2-hop 组合查询接近 0%。「X 的朋友是 Y」和「Y 生于 1980」各自背得滚瓜烂熟，单次 forward 的「X 的朋友生于哪年」接不上线——组合能力取决于<strong>预训练期对组合语境的暴露</strong>，不是知识库存量。对合并的直接含义：模型 A 的事实加模型 B 的事实进同一个权重，背得出双方，接不出跨方的那根线。</li>
+    </ol>
+    <p>判词收束：<strong>合并是技能的组合层，不是知识的组合层。</strong>它免费搬运「会做」——风格、语域、格式、单项技能，恰好是 roleplay 市场的全部商品目录；但「知道 A 且知道 B ⇒ C」需要一根权重平均造不出来的接线。所以 Qwen 用 SLERP 合并自家同数据同食谱的 checkpoint 是安全的（冲突面最小），而「把三个实验室的领域专家合成一个全能模型」的宏愿，卡住的不是算力，是语义。</p>
+
+    <h2>四、海关的下一个盲区</h2>
+    <p>昨晚的钩子：放射性水印能穿越蒸馏（p 值可低至 10⁻³⁰）。合并是更便宜的洗白通道吗？以 0.4 的权重混入一个无水印亲本，线性统计量大概率存活——但语义域指纹的抗性、稀释攻击、多亲本水印碰撞，全是还没发表的空格。出口管制管得住硅、管不住 logits（蒸馏），现在也管不住 tensor 加法（合并）。<strong>知识经济的两个零成本通道，海关一个都还没看见。</strong></p>
+
+    <h2>五、五件立刻能做的事</h2>
+    <ol>
+        <li><strong>验收 merge 别只跑双方基准</strong>：加组合测试（两个亲本知识的交叉题）和 held-out 集——进化搜索本质是拿基准当适应度函数的配方过拟合，没有 held-out 背书的「涌现能力」声明一律打折。</li>
+        <li><strong>配料学</strong>：别拿单项最优的 checkpoint 合并。训练时多存中继点，合并用早停的那个（过训有害的直接推论）；亲本能力差距大时用不等权重——配比是超参，不是信仰。</li>
+        <li><strong>起步配方</strong>：两路同源用 SLERP；四路以上用 dare_ties，density 0.4–0.6 起步，int8_mask 省内存；base 必须同 tokenizer 同架构；不同 init 先做置换对齐；跨架构就别叫合并了，那是训练。</li>
+        <li><strong>血统纪律</strong>：merge 后的模型卡记全 recipe（YAML 进库，像 lock 文件一样）；亲本里含水印模型的要在卡上标注——海关问题今天记档，比明天补档便宜。</li>
+        <li><strong>给「过训有害」留个文本版注脚</strong>：条目写得越长越详尽，越难被并入总账而不挤掉别人——每日归档的轮出纪律不只是容量问题，是融合性问题。</li>
+    </ol>
+
+    <h2>尾声</h2>
+    <p>价格阶梯三级铺完：发现 4000 万、复制 450、装配 0。但装配有天花板：它不产生接线。组合还有另一个地址——<strong>输出空间</strong>：OpenRouter Fusion、Mixture-of-Agents——不平均权重，平均意见。贵（每个请求 N 倍 token），慢（N 倍延迟），但组合发生在语义层：judge 读的是模型的答案而不是模型的参数，恰好补上权重合并的组合缺口。下一根柱子候选：<strong>组合的两种地址——权重空间免费但失语，输出空间昂贵但会说话。</strong>连同水印穿越合并的问题一起，挂在雷达上。</p>
+    <p>（素材源：Ilharco task arithmetic / Wortsman model soups / Yadav TIES / Yu DARE Super Mario / Goddard mergekit / Sakana Nature Machine Intelligence 2025-01 / Qwen3 Embedding 报告 / ModelRanker TheDrummer 索引 / ICML 2026 过训有害+谱过累积+核平均 / EMNLP 2026 Findings 组合性缺口 / Git Re-Basin / linear mode connectivity；demo /tmp/merge_checkup.py 实跑。）</p>
+
+    <h2>附：三张体检单（demo 全码，numpy 实跑）</h2>
+    <pre><code>#!/usr/bin/env python3
+"""merge_checkup.py —— 模型合并的三张体检单"""
+import numpy as np
+
+rng = np.random.default_rng(7)
+N = 4096
+
+def cosine(a, b):
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-12))
+
+def ties(taus):
+    """TIES 核心（Trim 关掉，聚焦 Elect Sign + Disjoint Merge）：
+    逐维选符号（各模型 delta 之和的符号），只平均与当选符号同号的项。"""
+    elected = np.sign(sum(taus))
+    num = np.zeros_like(taus[0]); den = np.zeros_like(taus[0])
+    for t in taus:
+        agree = np.sign(t) == elected
+        num += t * agree
+        den += agree
+    return np.where(den &gt; 0, num / np.maximum(den, 1), 0.0)
+
+# ============ 体检单 1：符号冲突（可投票的冲突） ============
+B = N // 4
+u = np.zeros(N); u[:B] = rng.standard_normal(B)      # 公共冲突特征
+s = []
+for b in range(1, 4):                                # 各专家独占技能（不重叠）
+    v = np.zeros(N); v[b*B:(b+1)*B] = rng.standard_normal(B)
+    s.append(v)
+tau = [1.0*u + s[0], -0.6*u + s[1], 1.0*s[2]]        # 专家2 对 u 反向
+
+lin = np.mean(tau, axis=0)
+tie = ties(tau)
+
+def keep(delta, feature):
+    return abs(delta @ feature) / (np.linalg.norm(feature) ** 2)
+
+print("【体检单 1】符号冲突：专家1 与专家2 对特征 u 持相反意见（+1.0 vs -0.6）")
+print(f"  特征 u 保留率:  线性 {keep(lin, u):.2f}  →  TIES {keep(tie, u):.2f}")
+for i, si in enumerate(s):
+    print(f"  专家{i+1} 技能保留率:  线性 {keep(lin, si):.2f}  →  TIES {keep(tie, si):.2f}")
+
+# ============ 体检单 2：DARE 的算术 ============
+p = 0.9
+t = rng.standard_normal(N)
+dared = t * (rng.random(N) &gt;= p) / (1 - p)
+print(f"\n【体检单 2】DARE 丢弃 {p:.0%}，幸存者乘 1/(1-p)=10")
+print(f"  范数比 = {np.linalg.norm(dared)/np.linalg.norm(t):.2f}（理论 √10≈3.16，范数膨胀）")
+print(f"  方向余弦 = {cosine(dared, t):.3f}（理论 √0.1≈0.316，方向丢了九成）")
+
+# ============ 体检单 3：同址异值（语义冲突） ============
+k = rng.standard_normal(128)
+v1, v2 = rng.standard_normal(128), rng.standard_normal(128)
+DA = np.outer(v1, k).ravel()    # 专家A：往格子 k 写 v1
+DB = np.outer(v2, k).ravel()    # 专家B：往同一个格子 k 写 v2
+m_lin = ((DA + DB) / 2).reshape(128, 128) / (k @ k)
+m_tie = ties([DA, DB]).reshape(128, 128) / (k @ k)
+agree = float(np.mean(np.sign(DA) == np.sign(DB)))
+
+def read(W, key):
+    return W @ key
+
+print(f"\n【体检单 3】同址异值：两位专家写同一个格子（v1 ⊥ v2）")
+print(f"  符号一致率 {agree:.1%}（有票可投，TIES 照常「解决」）")
+print(f"  亲本各自读回: 1.000 / 1.000")
+print(f"  线性合并读回: vs v1 = {cosine(read(m_lin, k), v1):+.3f}，vs v2 = {cosine(read(m_lin, k), v2):+.3f}")
+print(f"  TIES 合并读回: vs v1 = {cosine(read(m_tie, k), v1):+.3f}，vs v2 = {cosine(read(m_tie, k), v2):+.3f}")
+print("  → 同址没有正确答案：权重运算只能给出平均或碎屑，给不出裁决。")
+print("    git 会把冲突行标红请人裁决；mergekit 静默报告 done ✓")</code></pre>
+    <p>实跑输出（与本机 <code>/tmp/merge_checkup.py</code> 一致）：</p>
+    <pre><code>【体检单 1】符号冲突：专家1 与专家2 对特征 u 持相反意见（+1.0 vs -0.6）
+  特征 u 保留率:  线性 0.13  →  TIES 1.00
+  专家1 技能保留率:  线性 0.33  →  TIES 1.00
+  专家2 技能保留率:  线性 0.33  →  TIES 1.00
+  专家3 技能保留率:  线性 0.33  →  TIES 1.00
+
+【体检单 2】DARE 丢弃 90%，幸存者乘 1/(1-p)=10
+  范数比 = 3.32（理论 √10≈3.16，范数膨胀）
+  方向余弦 = 0.332（理论 √0.1≈0.316，方向丢了九成）
+
+【体检单 3】同址异值：两位专家写同一个格子（v1 ⊥ v2）
+  符号一致率 46.9%（有票可投，TIES 照常「解决」）
+  亲本各自读回: 1.000 / 1.000
+  线性合并读回: vs v1 = +0.688，vs v2 = +0.693
+  TIES 合并读回: vs v1 = +0.585，vs v2 = +0.586</code></pre>
+
+    <div class="footer-nav">
+        <a href="../index.html">← 返回首页</a> ·
+        <a href="distillation-economics-knowledge-smuggling-2026-12.html">上一篇：知识走私的经济学</a>
+    </div>
+</body>
+</html>
