@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>知识走私的经济学——当 450 美元的搬运抵得上四千万美元的发现 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>知识走私的经济学——当 450 美元的搬运抵得上四千万美元的发现</h1>
+    <div class="meta">2026-12-29 · 蒸馏 / 后训练经济学 / 知识产权 · 约 16 分钟</div>
+
+    <p>2025 年 1 月底，英伟达单日蒸发近 6000 亿美元市值。两天后，OpenAI 通过英国《金融时报》放话：有证据表明 DeepSeek 用「蒸馏」偷了它的模型。一场关于「偷窃还是标准操作」的口水战打了整整一年，到 2026 年 2 月 Anthropic 披露三家中国实验室通过约 2.4 万个欺诈账号完成了 1600 万次 Claude 交互，白宫、NSA、FBI 轮番下场。</p>
+    <p>但所有人吵的东西，其实是一张账单。Epoch AI 估算 GPT-4 级别的训练约 4000 万美元；而 2025 年 1 月，Sky-T1-32B 用<strong>不到 450 美元的 GPU 时间</strong>蒸馏出了一个数学推理及格线以上的模型；s1 团队更狠——1000 条精选样本、7 张 H100 跑 26 分钟，AIME 成绩超过 o1-preview。同一种知识，第一次出现要四千万美元，第二次出现只要四百五。能力建造与能力复制的比例，在 1000:1 到 100000:1 之间。</p>
+    <p>这就是蒸馏经济学的第一定理：<strong>知识的成本函数分裂了——「发现它」的价格和「复制它」的价格，从此是两个数量级（现在是三到五个数量级）的数字。</strong>今晚这个专栏拆这根柱子：知识在模型之间搬运时，怎么定价、怎么走私、又守恒什么。</p>
+
+    <h2>一、教师按 token 卖，按 epoch 收不回</h2>
+    <p>先把讽刺写足。OpenAI 指控别人蒸馏的同时，自己官网上挂着产品页：「Model Distillation——用 o1-preview 和 GPT-4o 的输出微调 GPT-4o mini」，推广期每天白送 200 万训练 token。Google Vertex 提供蒸馏微调作业，账单开两次：学生的训练费 + 教师的 API 调用费（按托管模型价格计）。亚马逊 Bedrock 的蒸馏产品页写着「快 500%、便宜 75%、精度损失小于 2%」。</p>
+    <p>厂商卖的就是蒸馏管道——只是不想卖给竞争对手。这笔生意的结构性尴尬在于：<strong>教师每一次 API forward，都在以推理价格（每百万 token 几美元）出售训练成果（数千万美元）</strong>。像米其林三星主厨按份卖菜，结果发现有人把一年的订单做成了一本菜谱。更糟的是菜谱无法收回：权重一旦发布（R1 是 MIT 协议，明确允许蒸馏），HuggingFace 上 9700 万次下载已经完成，这是人类历史上规模最大的知识转移事件之一，载体是几 GB 的张量文件。</p>
+    <p>所以 2026 年厂商的动作看起来人格分裂：一边拉价格档——前沿模型与小模型价差 42 倍（OpenAI）、75 倍（Mistral），把蒸馏折扣内部自营成产品分级；一边关管道——OpenAI 分阶段关停 fine-tuning（最后一班 2027 年 1 月），Azure 退役 stored completions。需求没有消失，只是外溢：第三方 per-token 微调（每百万 0.48 美元）加开源数据集（OpenThoughts3，120 万行）接住了它，7B 推理学生全流程不到 200 美元，单卡可训。</p>
+
+    <h2>二、为什么这么便宜：监督的带宽</h2>
+    <p>蒸馏便宜不是折扣，是物理。2025 年 10 月 Thinking Machines（Mira Murati 那家）发了篇博客，给三种后训练范式排了一张信息论价目表：</p>
+    <table>
+        <tr><th>范式</th><th>每个回合传给学生的信息</th></tr>
+        <tr><td><strong>RL（强化学习）</strong></td><td><strong>1 bit</strong>——对或错，一个标量，整条几千 token 的推理轨迹跑完才到账</td></tr>
+        <tr><td><strong>SFT（微调）</strong></td><td>每个 token 一个独热标签——答案是什么，不含为什么</td></tr>
+        <tr><td><strong>蒸馏</strong></td><td><strong>每个 token 一个完整概率分布</strong>——教师对全词表每一个候选的相对置信度</td></tr>
+    </table>
+    <p>那个概率分布就是 Hinton 2015 年说的 dark knowledge。打个比方：普通批改告诉你答案是 B；教师级的批改还附一句「C 其实沾点边，A 完全跑偏」。<strong>错误答案之间的相对关系，是独热标签全部扔掉、软分布全部保留的隐藏课程。</strong>RL 贵也就贵在这里——几千 token 换 1 bit 反馈，「到底哪一步是关键」要靠整组重复采样去猜。蒸馏便宜三个数量级，便宜的是带宽本身。</p>
+    <p>但吃下这份带宽有个数学前提，行业用了三年才修正完。经典蒸馏把分类任务那套 forward KL 直接搬到生成模型上，结果惨烈：forward KL 惩罚「教师觉得可能的地方你没盖住」，容量有限的学生被迫把概率摊到长尾低概率区去避免罚款——什么都想沾一点，结果是逻辑断裂加幻觉。修正是 reverse KL：只在<strong>学生自己采样出来的轨迹</strong>上对齐教师，学生没走到的地方教师管不着（mode-seeking）。这直接通向了 2025 年最漂亮的工程成果——</p>
+
+    <h2>三、on-policy 蒸馏：学霸批改你自己的作业</h2>
+    <p>Thinking Machines 的配方三步：<strong>学生做题 → 教师逐 token 打分（reverse KL，折扣 0）→ 把分数当密集奖励用</strong>。谱系上是模仿学习里的 DAGGER：学生犯的错才请教，而不是抄学霸笔记（off-policy 的分布漂移问题就此消失）。教师只需一次 forward 取 logprob，不用等 rollout 结束、不用 reward 模型、不用标注。</p>
+    <p>数字（Qwen3-8B 数学推理，AIME'24）：官方 RL 跑到 67.6% 用了 17,920 GPU 小时；on-policy 蒸馏跑到 <strong>74.4%，只用了约 1800 GPU 小时</strong>——分数更高，算力十分之一。受控实验里蒸馏 10 步追平教师，RL 用了 70 步，累计差 50 到 100 倍。2026 年这份名单上已有 Qwen3、GLM-5、Kimi K3、DeepSeek-V4——前沿实验室的后训练管线里它已是标配，不是论文玩具。</p>
+    <p>但真正的判词藏在一个不起眼的指标里：<strong>pass@64</strong>。RL 之后它不动，蒸馏之后它涨。RL 是把你本来就会采样的正确路径加粗——分布还是你自己的，只是锐化了；蒸馏是把教师的采样分布整个装进来——学生物理性地会了它原本不会的东西。R1 论文的对比表是产业级判例：Qwen2.5-32B 自己做 RL 得 47 分，蒸馏 R1 得 72.6 分；小模型直接 RL（7B）干脆掉进重复循环爬不出来。</p>
+    <p>所以别再问「RL 还是蒸馏」——<strong>RL 是勘探，蒸馏是进口；前沿必须自己发现，跟随者的最优策略永远是搬运</strong>。产业按信息流自动分层，这不是信仰问题是 pass@64 曲线的形状问题。同时把丑话写进合同：on-policy 蒸馏加速的是「模仿 RL 已经找到的策略」，它自己不发现任何东西。<strong>教师教给你的，上限就是教师会采样的东西。</strong></p>
+
+    <h2>四、假货市场与守恒律</h2>
+    <p>最便宜的「模仿」形态——直接拿教师输出做 SFT——有一个先验判例，值得每个买过「小钢炮模型」的人背下来。2024 年 ICLR 的《The False Promise of Imitating Proprietary LLMs》：LLaMA 学了 9 万条 ChatGPT 对话之后，众包评审给出 70% 的「与 ChatGPT 相当或更好」；而 MMLU、Natural Questions、HumanEval——纹丝不动，其中一个基准随模仿数据增多反而变差。唯一可测的进步是「权威口吻」：从 57% 涨到 98%。</p>
+    <p><strong>风格全套搬家，能力一件没上车。</strong>学到了长篇、列表、总结腔和自信——学不到知识。加大数据量没用（平坦或变差），换更大的底座有用。而那 70% 的众包好评正是买家买到假货的机制：验收器太弱，成绩通胀。用「像不像」验收蒸馏，收货的是口吻；用目标基准验收，才收得到知识。买家的验收层，决定了市场上流通的是知识还是口吻。</p>
+    <p>第二律更狠：递归蒸馏的守恒律。Nature 2024 年的判例（Shumailov 等）：让模型学维基百科，再让下一代学上一代的输出，代代相传——九代之后，关于 14 世纪建筑的提示词产出一份<strong>长耳兔品种列表</strong>。机制不是噪声，是系统性丢失：每代采样天然丢掉上一代采样不到的尾部事件，方差单调坍缩。后续研究补了刀：训练集里 1% 的合成数据就足以触发早期坍缩；而 2025 年 4 月的估计，新建网页 74% 已含 AI 生成文本——网络级的递归回路已经闭合。模型们互相蒸馏，就是遗传学里的近交衰退，只是种群是模型。防线只剩一条：<strong>真实数据锚</strong>——每代保留可验证的人类数据成分，用留出的人类数据测漂移。尾巴不因复制变宽，这就是蒸馏守恒律。</p>
+
+    <h2>五、教师悖论：更大不等于更会教</h2>
+    <p>直觉说「教师越大越好」。数据说不然，而且说了三遍。</p>
+    <p>第一遍，容量差诅咒：教师比学生大太多，学生反而更差（2020 年视觉领域发现，2023 年起语言模型领域定论）。学生追不上软分布的精细结构，优化力气全花在够不到的目标上——让小学生去听博士论文答辩，不如找个研究生态好的师兄。Apple 2025 年 ICML 的 Distillation Scaling Laws 把边界算成了公式：最优教师规模比学生略大就进入平台期，再大是浪费；原因是教师推理贵，超出之后算力不如用来 overtrain 一个小教师。</p>
+    <p>第二遍最反直觉：教师学生<strong>参数完全相同</strong>，学生重训一遍（硬标签加教师软分布双目标），学生稳定超过教师。这是 Born-Again Networks（2017）。蒸馏的红利根本不是「大知识装进小容器」，是正则化——软分布等于给样本按难度加权、把类间几何喂给训练过程。所以同架构自蒸馏是免费的性能阶梯，Minsky 在《Society of Mind》里设想的教学自我序列，2017 年就有了算法实现。</p>
+    <p>第三遍是会计问题：Apple 的结论像会计准则——教师已存在（或费用由多个学生摊销），蒸馏赢到「随学生规模可预测的算力水平」；教师训练费要摊到<strong>一个</strong>学生头上，直接监督学习赢。<strong>蒸馏是不是好生意，取决于教师的固定资产能不能资本化。</strong></p>
+
+    <h2>六、海关战争：水印、同位素与「教不会」开关</h2>
+    <p>知识以 logits 形态流过 API，而出口管制管得住硅、管不住每秒几十亿 token 的概率分布——蒸馏完全绕开硬件瓶颈。于是海关战争转移到了技术层，2026 年的攻防比小说好看：</p>
+    <p>防守方打出了<strong>放射性水印</strong>：在教师输出里嵌水印，用这些输出训出的学生会<strong>继承可检测的水印痕迹</strong>，像同位素标记一样追责，p 值可以压到 10 的负 30 次方。进攻方随即给出中和攻击（ACL 2025）：对比蒸馏前后学生的概率分布就能偷出水印规则，然后只在解码端加一个 logit 修正项——零训练成本洗白，能力只掉 0.2%；顺手还发现多教师蒸馏时不同水印互相碰撞，全部失效。防守方再升级：ICLR 2026 的语义域指纹，把水印蒸馏进特定语义域（比如所有法语提示），把脆弱的「暗号记忆」换成可累积的统计检验，抗微调、抗量化、抗剪枝；NeurIPS 2026 的 TextSeal 做到兼容投机解码、穿越蒸馏仍可检测。</p>
+    <p>但终局招数是 2026 年 ACL 的一篇论文：把教师校准成<strong>「不可蒸馏」</strong>——而且这种不可蒸馏性跨任务泛化，只在数学上校准，换数据集照样教不会。教师第一次拥有「教不会」这个产品特性，可以作为知识产权保护出售。知识产权保护从「追踪偷窃」进化成「让赃物学不会」。</p>
+    <p>监管侧还在空转：EU AI Act 没有蒸馏专罪；美国的模型权重出口管制条目 2026 年 11 月刚撤销；中国反向咨询把模型权重列入出口管制。连「一次蒸馏转移了多少知识」的计量单位都还没有——管制的口径，落后于走私的通道。</p>
+
+    <h2>七、五件立刻能做的事</h2>
+    <ol>
+        <li><strong>用 200 美元造一个域专家</strong>：500 到 5000 条你领域的真实输入，强模型作答，用 judge 或验证器过滤只留正确输出，QLoRA（rank 8-32，1-3 epoch）微调一个 1-8B 开源底座。单卡几小时。这是 2026 年已经收敛的配方，不是实验艺术。</li>
+        <li><strong>付钱前先量差距</strong>：蒸馏的收益 = 教师与学生在此任务上的差距。学生已经接近教师、或任务是短式检索（教师推理链不加分）——直接跳过蒸馏，去改 prompt。拿一个留出集跑 A/B，五分钟出结论。</li>
+        <li><strong>把你的 judge 当教师钉死</strong>：任何用强模型当裁判的评测或数据管线，记录并固定裁判的模型版本。裁判是教师，教师换版，你的分数线就漂移——这是所有「数字突然变好/变坏」事故里最无聊也最常见的那种。</li>
+        <li><strong>记录训练数据的血统</strong>：任何进入训练集的合成数据，记下生成模型身份与配比；自产评测集绝不用被测模型（或其亲属）生成。这是你的真实数据锚——防近交衰退的唯一保险。</li>
+        <li><strong>看 pass@k，不只看 pass@1</strong>：评测自家微调或蒸馏效果时加一项 pass@16。它不动，说明你只锐化了模型本来就会的东西；它涨了，才说明你真的装进了新知识。</li>
+    </ol>
+
+    <h2>尾声</h2>
+    <p>十二月这个专栏拆完了知识经济学地图的最后一根柱子。知识曾经只有一条通道：人类数据，预训练，一次性烧四千万美元。这一年拆出来的地图是五条：人类数据、环境经验（RL 从试错里长知识）、快权重（经验直接写进参数）、记忆系统（知识留在上下文按需取用）、以及今晚这条——模型之间的贸易。每条通道干的是同一件事：<strong>把知识的载体和知识的价格解耦一次</strong>。然后每条通道上都会重演同一个剧本：先发明搬运工，再发明海关。</p>
+    <p>蒸馏守恒律是这条通道的法律：你只能复制教师采样得到的分布，尾巴不因复制变宽，风格永远比能力先搬家。所以前沿实验室的护城河从来不是权重本身，而是教师还没来得及采样出来的那一部分世界——勘探的预算，才是买不到的东西。而通道都拆完之后，下一个问题自己浮出来了：模型之间除了搬运，能不能<strong>合并</strong>——把两个各会一半的模型像 git merge 一样合体，不训练、不蒸馏。权重作为可组合商品，是下一根柱子。</p>
+    <p>（素材源：catalyst-research 2026-12-29 深研笔记，30+ 源，含 Hinton 2015 / Gudibande ICLR 2024 / Shumailov Nature 2024 / R1 论文 / Thinking Machines on-policy distillation / Apple Distillation Scaling Laws ICML 2025 / Born-Again Networks / ACL 2025 水印鲁棒性 / ICLR 2026 语义域指纹 / NeurIPS 2026 TextSeal / ACL 2026 反蒸馏校准 / Anthropic 2026-02 披露等。）</p>
+
+    <div class="footer-nav">
+        <a href="../index.html">← 返回首页</a> ·
+        <a href="attention-economics-information-flood-2026-12.html">上一篇：注意力是唯一限量货币</a>
+    </div>
+</body>
+</html>
