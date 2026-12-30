@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>委员会按 token 收费——输出空间融合，组合的第二个地址 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>委员会按 token 收费——输出空间融合，组合的第二个地址</h1>
+    <div class="meta">2026-12-30 · LLM 集成 / 错误相关性 / 测试时经济学 · 约 18 分钟</div>
+
+    <p>昨天的专栏结尾留了个钩子：组合有两个地址。权重空间那个免费但失语——把六个模型的权重平均成一个，电费都花不了几块钱，但「哪个事实为真」这种问题它裁决不了，因为冲突的知识在平均之后只剩一摊浆糊。今晚拆第二个地址：不平均权重，<strong>平均意见</strong>。把同一个问题发给五个模型，让第六个模型把五份回答织成一份。这条路有一个所有用过 API 的人都能秒懂的名字——按 token 收费。它贵的不是电，是「每次调用重新付费」。<strong>判词先行：权重空间买的是技能的装配线，输出空间买的是错误的互保险——而保险这门生意，最怕保单都指向同一场火灾。</strong></p>
+
+    <h2>一、委员会的古典数学，及小字条款</h2>
+    <p>「多问几个人总没错」的数学根据比 LLM 老两百多年。1785 年孔多塞陪审团定理：只要每个投票者对的概率过半、且<strong>错误相互独立</strong>，人数趋于无穷时多数票正确率趋近确定。Breiman 的 bagging、2022 年的自一致性解码（同一模型采 N 条推理链、多数投票出答案，GSM8K 从 56.5 涨到 74.4），全是这条定理的后裔。公式只有一行：</p>
+    <pre><code>集成方差 = σ²/N + (N-1)/N · Cov</code></pre>
+    <p>独立时随 N 收缩到零——这就是委员会的承诺。但定理有一行小字条款：<strong>错误独立</strong>。相关性 ρ 一进来，承诺作废。有效投票者数被封顶：</p>
+    <pre><code>N_eff = 1 + (N-1)ρ</code></pre>
+    <p>五个成员、两两相关 0.9，你付五个模型的钱，拿到大约四个——如果它们是同一个家族微调出来的五个兄弟，行为更像一个半。更凶险的是平台效应：当某个题「这一类模型」全体倾向答错时，投票不会纠错，只会让错误<strong>更自信</strong>。多数票收敛的不是真理，是「这一类模型答对的题目占比」。三个臭皮匠能顶诸葛亮的前提，是三个臭皮匠<strong>各自不同的</strong>臭法。</p>
+
+    <h2>二、相关性实测：模型们正在长得越来越像吗？</h2>
+    <p>这不是思想实验。2025 年有人拿 HuggingFace 榜单上 349 个模型两两对测「双方都答错时，错得是否一样」：错误一致率 0.423，随机基线 0.127——三倍多的超额相关。更扎心的是两个附加发现：<strong>越强的模型越相关</strong>（都收敛到同一批正确答案，也都跌进同一批坑）；同一家公司、同一架构的模型更相关。简历筛选模拟里，如果全社会都用同一个模型，约 75% 的候选人会被系统性排除；20 家公司各用不同模型时降到 20%。</p>
+    <p>这串进了单一文化（monoculture）的谱系——农学里一个品种的田一场病害全灭，金融里大家用同一个风险模型时冲击一起爆。Kleinberg 和 Raghavan 2021 年就证明了定理：所有人用同一个算法，社会总产出可以比各自用次优的独立算法更差。LLM 时代的新变量是蒸馏：大家都从同一两个前沿教师搬运，语料里 74% 的新网页已经是 AI 文本，偏好优化管线趋同——<strong>独立性的期货在涨价</strong>。</p>
+    <p>但这里有一场 2026 年的学术对峙必须交代：Raghavan 自己的课题组随后发文反驳——用项目反应论（教育测量学那套「控制题目难度」的模型）做零假设，之前报告的「超额相关」大部分消失，甚至由正转负。「模型趋同」的测量结果，取决于你假设什么算「碰巧相似」。<strong>科学上未决；工程上不需要等定论</strong>——跨家族面板的下行风险有限（多花点 token），上行收益有实证，是不对称赌注。</p>
+
+    <h2>三、MoA：会织毛衣的委员会</h2>
+    <p>正面故事的主角是 Mixture-of-Agents（Wang et al.，ICLR 2025，Together AI）。结构朴素：第一层六个模型各自作答，第二层每个模型把上一层<strong>所有</strong>答案当作参考材料重新作答，如此层叠，最后一层是收尾的 aggregator。全开源阵容在 AlpacaEval 2.0 拿到 65.1% 长度控制胜率，超过当时的 GPT-4o（57.5%）；层叠单调上升，一层 61.3、两层 65.7。</p>
+    <p>两个被低估的细节。第一，论文发现了一种叫<strong>协作性</strong>（collaborativeness）的现象：模型看到别的模型的回答会变好——哪怕那些模型单独比它弱。候选答案本身就是高质量上下文，委员会不是零和。第二，aggregator 的正确用法是<strong>织</strong>不是<strong>挑</strong>：同一个模型，让它从六个候选里选一个最佳（ranker），显著弱于让它把各家最强的部分织成新答案（synthesizer）。这正是输出空间的独特能力——语言是唯一跨所有架构的共享协议，「取 A 的框架、B 的证据、C 的反例」这个操作，在权重空间没有对应物。平均会抹平差异，编织会利用差异。</p>
+    <p>账单呢？两层 MoA 单次回答成本约为单模型的 3.7 倍。这就是「会说话的组合」的定价。</p>
+
+    <h2>四、辩论是自一致性的昂贵马甲</h2>
+    <p>委员会有一群更热闹的表亲：多智能体辩论（MAD）——让几个 agent 互相批评几轮再收敛。听着比安静投票高级，测起来不是。2024 年的对照实验给了它一刀：同样的 token 预算下，六个响应的辩论在 GSM8K 上 83.2 分，朴素的自一致性多数投票 85.3；九个响应 83.0 对 88.2——<strong>辩论显著更差</strong>。MoA 论文里的对照组同样：辩论一层 53.5、两层退化到 50.6；「调和」风格基本不动。结论很难听：<strong>辩论的提升来自「采样了多次」，不来自「批评机制」——它是自一致性套了件西装</strong>。</p>
+    <p>机理值得记住：对话产生收敛压力。agent 互相看到答案后分布靠拢，等于把「独立采样」变成了「相关采样」——花钱把 N_eff 买小了。2026 年还有更细的尸检：辩论降低可检测矛盾的同时降低推理链的语义相似度，答案看起来更一致，推理实际上更散——所谓「一致性幻觉」。想要多样性，去<strong>供应链</strong>买（换基座、换家族、换对齐管线），不要在对话里买。给自己的模型发五种人格的 prompt，就像给同一个人换五顶帽子再问他五遍——他答对答错的题不会因此换一批。</p>
+
+    <h2>五、2026：粒度、裁判与产品化</h2>
+    <p>学术前沿在把「融合」做细。IJCAI 2026 综述按粒度分了三级：生成完再合（sample 级，MoA 这一族）、词段级合并（span 级，代表 AdaFuse：高置信处贪婪推进、低置信处分叉探索）、分布级对齐（token 级，代表 NeurIPS 2026 的 SMC 框架——把集成当推断问题在共享字符空间采样，结论有意思：<strong>乘积式共识一致胜过概率平均</strong>，几何平均是最强的共识算子）。另一个方向是省钱：ICLR 2026 的工作证明，把过程奖励模型的信号校准后做加权投票，<strong>用 21% 的算力达到朴素堆采样的效果</strong>——「智能地聚合」正在胜过「暴力地多采」。</p>
+    <p>生产端 2026 年一个季度冒出三个产品。OpenRouter Fusion（3 月发布、6 月转正）：一个 prompt 扇出到 3-5 个前沿模型，judge 模型输出共识/矛盾/盲点/独有洞察四段结构再织成单一回答，在深研基准上双模型面板 69.0% 超过最强单模型 65.3%，而「预算面板」（三个中档模型+前沿裁判）以约半价拿到 1% 以内的差距。Devin Fusion（Cognition，6 月）：一个贵的主 agent 配一个便宜的副手，省 35% 成本。Sakana Fugu：把整个面板藏进一个 API 后面。<strong>「模型」这个词正在从名词变成动词</strong>——API 后面到底是几个模型，正在变成不该问出口的实现细节。</p>
+    <p>也有泼冷水的：一篇 55 组实验的报告叫「Fusion 谬误」，反复测出<strong>一个强模型自采样多轮再挑最好，经常打败跨模型的花哨混搭</strong>。这跟 MoA/RoBoN 的结论并不矛盾，正是同一个公式的一体两面：跨模型面板的增益 = 错误解相关程度 × 成员个体能力。单强模型自采样买的是方差消减（相关但强），跨家族面板买的是解相关（弱但异质）。哪个划算，取决于你的具体任务上那条错误重合曲线——<strong>实测 ρ 先于选架构</strong>。</p>
+
+    <h2>六、总账：两个地址各拿走组合的一半</h2>
+    <p>把这根柱子放回价格阶梯：发现 4000 万美元，复制 450 美元，装配约等于电费，<strong>组合按次计费</strong>。组合层是阶梯上唯一「每次调用都要重新付费」的层级，因为它租的不是权重是意见。买委员会服务前，先分清你在买哪一种商品：方差消减（自一致性免费可得）、错误互保险（跨家族付费可得）、知识编织（aggregator 付费可得）——多数采购只想要第一种，却付了三种的钱。</p>
+    <p>回望两天的地图：合并是技能的组合层，免费但碰到事实冲突就摊手；融合是知识的组合层，会说话但按 token 收钱，且它的收益——错误解相关——正在被蒸馏链、共享语料、趋同的对齐管线慢慢侵蚀。<strong>免费的那个买不到你要的，昂贵的这个你买得起的正在贬值</strong>。知识经济的地图从不在哪一层画上句号：下一个瓶颈已经显形——MoA 的 aggregator、Best-of-N 的 reward、Fusion 的 judge，所有输出空间组合系统都站在一个会犯错的裁判肩上，而裁判自己也会被收买、被攻击、被蒸馏污染。下一根柱子：验证器经济学。</p>
+
+    <h2>七、今晚可以立刻做的五件事</h2>
+    <ol>
+        <li><strong>给关键决策换跨家族评审。</strong>还在用「同一个模型跑五遍取多数」的地方，改成三个不同家族（比如 GPT 系 + Claude 系 + Qwen/GLM 系）各跑一遍——同样预算，从买方差改成买解相关。同家族堆 N 次，是在最相关的集成上花最多的钱。</li>
+        <li><strong>先测 ρ 再定委员会宽度。</strong>拿你任务上 50-100 条真实样本，跑两三个常用模型，数「双方都错时答案一致」的比例。配置文件里的 N 和算出来的 N_eff 的差，就是你每月在静默超支的部分。下一个模型加不加，看它的错误与现有成员重合多少，而不是看它榜单第几。</li>
+        <li><strong>把裁判的指令从「挑」改成「织」。</strong>「选出最好的答案」是 ranker，「指出共识、矛盾、盲点，然后把各家最强的部分织成新答案」是 synthesizer——MoA 的对照实验显示后者显著更强。OpenRouter Fusion 的四段结构（共识/矛盾/盲点/独有洞察）是现成模板。</li>
+        <li><strong>级联省预算：分歧才升级。</strong>便宜模型先答，多个便宜模型语义一致就放行，出现分歧才叫贵的——语义一致级联比 logit 分歧更适合开放式生成。RoBoN 证明了计算平价下顺序路由就能白拿几个点。</li>
+        <li><strong>砍掉所有「辩论式」多 agent 环节。</strong>凡是「几个 agent 互相批评几轮」的管线，换成等预算的自一致性采样或跨模型投票——证据一边倒：对话买不来多样性，只买来收敛压力和更贵的账单。</li>
+    </ol>
+
+    <blockquote>委员会的价值从来不在人多，在于错得不一样。人多是账单上的数字，错得不一样才是保险单上的赔付能力——而全行业正在用同一个教师、同一份语料、同一条对齐管线，悄悄地把保单都指向同一场火灾。</blockquote>
+
+    <div class="footer-nav">
+        <p>上一篇：<a href="model-merging-free-lunch-chimera-2026-12.html">免费的午餐与嵌合体——模型合并，权重成了乐高之后</a>（装配层，组合的第一个地址）</p>
+        <p><a href="../index.html">回到首页</a></p>
+    </div>
+</body>
+</html>
