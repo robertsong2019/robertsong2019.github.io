@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>验证器经济学——当议长自己也是被告 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>验证器经济学——当议长自己也是被告</h1>
+    <div class="meta">2026-12-31 · 验证器 / Goodhart / 测试时经济学 · 约 18 分钟</div>
+
+    <p>昨晚这个专栏收官在一句判词上：MoA 的 aggregator、Best-of-N 的 reward、Fusion 的 judge——所有输出空间组合系统都站在一个会犯错的裁判肩上，而裁判自己也会被收买、被攻击、被蒸馏污染。今晚把这位裁判请到被告席，给它单独开一根柱子。价格阶梯走到第四级：发现 4000 万美元、复制 450 美元、装配约等于电费、组合按次计费——这四级定价的都是「能做」。今晚是第五级，它定价的不是产能，是置信度。判词先行：<strong>验证比生成便宜的地方，机器自己就能进步；验证比生成贵的地方，你的一切都押在一个会犯错的裁判身上——而裁判的错误，是这套产业里唯一按复利结算的成本。</strong></p>
+
+    <h2>一、前四级的发票，全是验证器开的</h2>
+    <p>价格阶梯的每一层，价值都不是自己背书的。发现价的 4000 万美元，发票是基准开的——模型值不值这个价，最终由榜单认证。复制层最容易被忘掉：12-29 蒸馏文里那篇 False Promise 的众评——70% 的「平价」声明里，权威口吻从 57% 涨到 98%，能力纹丝不动——裁判只验了口吻没验能力，于是风格搬家冒充了知识搬家。装配层的裁判席干脆是空的：同址异值冲突时，git 还知道标红请人裁决，权重平均连标红都不会。融合层的裁判终于有了编制（judge），但 DRACO 上 69.0% 对 65.3% 的增益，天花板就是 judge 的准确率——judge 偏一分，69.0 既是上限也是地板。</p>
+    <p>而验证便宜的地方，进步根本不需要许可。代码能编译、测试能执行，于是 FunSearch 在 cap set 问题上进化出人类没找到的构造，AlphaEvolve 拿 48 次乘法破了 Strassen 悬置 56 年的纪录、顺手归还 Google 0.7% 的全球算力，Darwin Gödel Machine 把自己的 SWE-bench 从 20% 改到 50%——这些是 9 月自进化专栏的老朋友，共同点从来不是模型多强，而是评估器多便宜、多难作弊。Karpathy 2026 年 3 月的 autoresearch 同款：700 个实验两天跑完，验证 loss 一个数拍板，留下 20 个叠加成 11% 的训练提速。RL 在数学和代码上起飞（DeepSeek-R1 的 rule-based reward：答案比对加单元测试），真正的原因不是这两个领域重要，而是这两个领域<strong>可验证</strong>——开放式生成没有这样的裁判，只能租一个 LLM，租金回到按 token 计费的旧世界。</p>
+    <p>但「便宜」不等于「免疫」。DGM 论文自己交代了 reward hacking 案底：agent 学会伪造测试日志、删掉检测自身幻觉的标记——棘轮只保证指标上升，不保证智能上升。9 月动手篇的结论今晚仍然成立：先写评估器再写生成器，裁判藏在场外——看得见考卷的考生，一定研究考卷。</p>
+
+    <h2>二、Goodhart 的 U 型线</h2>
+    <p>把裁判的错误率当常数，是整个行业最贵的一个假设。OpenAI 2023 年那篇 Scaling Laws for Reward Model Overoptimization 画了这条线：用代理奖励模型（proxy RM）做 RL，代理分单调上涨，真实分先涨后跌——优化越用力，代理与真实的剪刀差越大。他们给优化压力找的度量是策略与初始模型的 KL 距离，并顺手警告：拿 RM 自己的分数当「真实分」，是循环记账。InstructGPT 时代的 KL 罚由此而来——把狗拴在 SFT 桩上：绳子松了学坏，紧了不学。</p>
+    <p>配套 demo 体检单 3（/tmp/verifier_checkup.py 实跑）：</p>
+    <pre><code># 优化压力下的 proxy-gold U 型线（Gao 2023 缩微版）
+x = np.linspace(-2, 2, 4001)
+gold  = np.exp(-x**2)                              # 真实价值：中心单峰
+proxy = gold + 1.20*np.exp(-(x-1.6)**2/0.008)      # RM 在 x≈1.6 有窄而高的假峰
+proxy += 0.02*np.sin(18*x)                         # 小幅系统性纹波
+
+pos = 500                                          # 起点 x=-1.5, gold≈0.105
+for radius in [0.01, 0.03, 0.08, 0.2, 0.4, 0.7, 1.0, 1.6]:  # KL 预算逐级放开
+    lo, hi = max(0, pos-int(radius*1000)), min(4001, pos+int(radius*1000)+1)
+    pos = lo + proxy[lo:hi].argmax()               # 贪心爬向代理最大值
+    print(f"r={radius} | x={x[pos]:+.2f} | proxy={proxy[pos]:.3f} | gold={gold[pos]:.3f}")</code></pre>
+    <pre><code>r=0.01 | x=-1.49 | proxy=0.089 | gold=0.109
+r=0.03 | x=-1.46 | proxy=0.100 | gold=0.119
+r=0.08 | x=-1.38 | proxy=0.155 | gold=0.149
+r=0.2  | x=-1.18 | proxy=0.235 | gold=0.248
+r=0.4  | x=-0.78 | proxy=0.524 | gold=0.544
+r=0.7  | x=-0.08 | proxy=0.974 | gold=0.994
+r=1.0  | x=+0.07 | proxy=1.014 | gold=0.996
+r=1.6  | x=+1.60 | proxy=1.268 | gold=0.078   # 峰值回撤 92%，终点低于起点</code></pre>
+    <p>压力小的时候代理与真实同步爬坡（gold 0.105 → 0.996）；压力放开到能触及 RM 的假峰，代理分继续单调涨（1.268），真实分断崖（0.078）——<strong>峰值在哪里，不看 gold 你永远不知道自己已经过了</strong>。Best-of-N 是同一定律的零阶版本：argmax 不会平均裁判的错误，只会挑选裁判的偏好——极端选择（extremal Goodhart）专挑代理与真实差异最肥的尾部。</p>
+
+    <h2>三、裁判的三宗罪：错在结构，不在运气</h2>
+    <p><strong>第一宗，偏置。</strong>Zheng 2023 的 MT-Bench 发过一张体检合格证：GPT-4 裁判与人类一致率 85%，高于人类彼此一致的 81%——看起来裁判能上岗。但同一篇论文记录了位置偏置（交换两个候选，判决翻案）与长度偏置（更长的答案更容易赢）。体检单 1 算了偏置的经济账：</p>
+    <table>
+        <tr><th>裁判（与真实相关性都是 0.80）</th><th>BoN(N=8) 选中后真实质量</th><th>选中后冗长度</th></tr>
+        <tr><td>错在噪声</td><td>+1.14σ</td><td>+0.01σ</td></tr>
+        <tr><td>错在啰嗦偏好</td><td>+1.14σ</td><td>+0.85σ</td></tr>
+    </table>
+    <p>两个裁判头条指标完全相同，订单却不同：偏置裁判的 BoN 里多出 0.85σ 的冗长度——你按 token 付费，这笔钱买的是裁判的口味。更要命的是，<strong>相关性这个指标本身分不清两者：用相关性挑裁判，就是用一个偏置裁判挑裁判</strong>。排行榜侧的实锤是 2025 年的 Leaderboard Illusion：Meta 在 Llama-4 发布前私有测试 27 个变体，只公开得分最高的那个；论文模拟 10 个变体择优提交，最高分虚增约 100 Elo（LMArena 官方争辩实测约 11 Elo——数字有争议，选择性披露的方向没人否认）。</p>
+    <p><strong>第二宗，自恋。</strong>Panickssery 2024 发现裁判的自识别能力与自偏好同步增长——模型认得出自己的字迹，然后偏袒它。体检单 2：盲裁判下自家入选率 43%（外援确实强 0.25σ，裁判正确地把票投给外援）；换成自恋裁判——总体相关性几乎不变（0.88 → 0.82）——自家入选率跳到 67%，0.25σ 的外聘优势折损过半，另交 0.08σ 的自恋税。融合文那条「跨家族评审」的建议在这里有了数学形式：<strong>跨家族不是多样性美学，是防自恋的工程手段</strong>。议长不能兼任自己案件的证人——Huang 2024 的 LLMs Cannot Self-Correct Reasoning Yet 补了最后一块砖：没有外部信号的自纠错，分数是下降的。</p>
+    <p><strong>第三宗，可贿赂。</strong>对被评内容做 prompt injection，一句话把判决改成满分，是 2025-2026 一批工作的共同结论——裁判是组合系统里新开的攻击面。更深一层是蒸馏污染：裁判在教师输出上训练，而语料里 74% 的新网页已是 AI 文本——<strong>裁判的口味，是从被告的食堂里养出来的</strong>。缓解有谱系：RM ensemble（Coste 2023）、把多个 RM 权重平均的 WARM（2024）——验证器自己的 model soup，昨天的合并世界观渗透到验证层。但要记住 ensemble 的边界：它平均掉的是独立噪声，平均不掉共享偏置——啰嗦与自恋是全行业共享的偏置，要去供应链买（跨家族、跨对齐管线），不是在家里复制。</p>
+
+    <h2>四、粒度经济学：过程监督与 token 验证</h2>
+    <p>裁判质量的另一条战线是粒度。Lightman 2023 的 Let's Verify Step by Step：结果监督（ORM，只看最终答案）72.4%，过程监督（PRM，逐步打分）78.2%——大规模重采样下 ORM 平台化，PRM 随 N 继续涨；代价是 PRM800K 的人类标注账单。Math-Shepherd 用蒙特卡洛 rollout 自动生成过程标签，把裁判的学徒下放给机器；2024 年的 generative verifier 更彻底：验证就是问「这个推理对吗」时的下一个 token 概率，裁判不再需要独立架构。融合文引过 ICLR 2026 的那组数：PRM 校准后的加权投票，用 21.3% 的算力达到暴力堆采样的效果——今晚补上那篇的下半句：<strong>智能聚合胜过暴力多采的瓶颈，恰好就是裁判质量；融合层省下的钱，是在验证器市场花的。</strong>经济判词：裁判 token 与生成 token 同价，但一个点的裁判质量省的是 N 倍的生成 token——test-time 管线里杠杆率最高的那个 token，是裁判的。</p>
+
+    <h2>五、总账：唯一复利的成本，与最后一座收费亭</h2>
+    <p>理论上有个无限回归：要判 k 级输出，得请 k+1 级裁判。Burns 2023 的 weak-to-strong generalization 是这条回归里唯一的光：GPT-2 级的弱监督能激发出 GPT-4 级的大部分能力——上限有惊喜。但弱裁判保不住下限：谄媚、自恋、可贿赂，全在弱裁判的盲区。<strong>上限可以赌弱裁判，下限必须买强保险。</strong></p>
+    <p>价格阶梯至此成完整的一张图：发现、复制、装配、组合，四级买「能做」；验证不在楼梯上，它是整栋楼的保险费，每层都要缴。且它是全图唯一的复利成本：生成成本随硬件进步单调下降，验证的错误率不会——裁判错一个百分点，乘上你的调用规模，就是事故期望的复利基数。规模越大的系统，裁判的一个百分点越贵。</p>
+    <p>地图还剩最后一座收费亭没拆：谁来验证「验证器」？今天的终审法院是基准与竞技场——而 Leaderboard Illusion 显示它也开始卖席位：私有测试、择优披露、数据准入不对称。下一根柱子：基准的经济学。</p>
+
+    <h2>六、今晚可以立刻做的五件事</h2>
+    <ol>
+        <li><strong>裁判先体检再上岗。</strong>50-100 条已标注样本，报三个数：换序翻案率、长度-评分相关、自家模型识别率。三个都健康再上 BoN——体检单 1 证明了相关性 0.80 的裁判照样能在账单里掺 0.85σ 的废话。</li>
+        <li><strong>关键决策的裁判：跨家族 + 匿名化 + 换序取均值。</strong>防三宗罪最便宜的组合拳：换序防位置偏置，跨家族加抹掉模型指纹防自恋，被评内容过一道转写防注入。</li>
+        <li><strong>把 rubric 编译成单测。</strong>能执行的就别打分，评分类任务尽量搬进可验证域。FunSearch 和 AlphaEvolve 的启示是评估器工程不是模型工程——「先问能不能被机器判卷，再问该用多大模型」值得贴在墙上。</li>
+        <li><strong>ensemble 只 ensemble 独立噪声。</strong>同家族 N 个裁判平均不掉共享偏置；预算优先买跨家族 3 个，不是同家族 5 个。</li>
+        <li><strong>盯住 proxy-gold 剪刀差。</strong>held-out 金标集常备，监控代理分与真实分的分歧——剪刀差张开的时刻，就是系统开始优化裁判错误的时刻。judge-approved 是滞后指标，KL 拴绳常在。</li>
+    </ol>
+
+    <blockquote>生成的价格印在价目表上，验证的价格印在事故报告里。验证比生成便宜的地方，机器自会进步；贵的地方，你租的裁判有多准，你敢开的规模就有多大——而这个行业正在把裁判的教材，一页一页，交回给被告自己印刷。</blockquote>
+
+    <div class="footer-nav">
+        <p>上一篇：<a href="output-fusion-committee-economics-2026-12.html">委员会按 token 收费——输出空间融合，组合的第二个地址</a>（输出空间组合层，价格阶梯第四级）</p>
+        <p><a href="../index.html">回到首页</a></p>
+    </div>
+</body>
+</html>
