@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>基准的经济学——终审法院开始卖席位 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>基准的经济学——终审法院开始卖席位</h1>
+    <div class="meta">2026-12-31 · 基准 / 评测经济学 / 数据污染 · 约 20 分钟</div>
+
+    <p>2019 年春天，Berkeley 的 Ben Recht 团队做了一件朴素到过分的事：给 ImageNet 换一份等价的考卷——同一千个类别、同一条 Flickr 采集流程、同一套人工质检。ResNet-152 的 top-1 从 78.3% 掉到 67.0%。没有作弊，没有污染，没有对手，只是五万张<strong>没被见过</strong>的照片。横扫全谱系架构的 11-14 分，就这样凭空消失了。今晚拆的就是这个东西：基准的价格里，藏着一份没人标价的折旧。</p>
+    <p>今早验证器一文收官在最后一座收费亭：谁来验证「验证器」？答案是基准与竞技场。今晚把这座亭子拆开看账本。价格阶梯第六柱，判词先行：<strong>免费的基准最贵——你以为在白嫖考卷，其实是考卷在白嫖你的数据、你的注意力、你的训练语料；等你发现榜单注水的时候，折旧已经记在你的账上了。</strong></p>
+
+    <h2>一、竞技场不是考场，是交易所</h2>
+    <p>Chatbot Arena 表面是一张免费排行榜，实质是一个双边市场。用户匿名对赌两个模型的回答，付的不是钱，是<strong>偏好标注</strong>——RLHF 时代的硬通货，人工偏好数据按条计价；平台聚合成 Elo 排名，厂商拿排名去做营销。看懂这个结构，2025 年的几组数字就不再意外。</p>
+    <p>NeurIPS 2025 的 The Leaderboard Illusion 实测了数据侧的不对称：Google 与 OpenAI 分别拿走全场约 <strong>19.2% 与 20.4%</strong> 的对战数据，而<strong> 83 个开放权重模型合计只有 29.7%</strong>——闭源模型被采样更多对局、更少下架。更硬的证据是：拿到 arena 数据做训练，在同分布上相对增益最高 <strong>112%</strong>。排名的门票免费，但看考卷的人是分等级的；大厂用「免费排名」的价格，白嫖着按条计价的偏好数据。这还不算披露侧的席位费——Meta 在 Llama-4 发布前私有测试 27 个变体只公开最高分，今晨已拆过，择优披露本身就是 Elo 通胀。</p>
+    <p>然后把这座「终审法院」的公司化时间线摆在旁边：2023 年 Berkeley 学术项目，2025 年 4 月独立成公司，5 月种子轮 $100M、估值 $600M，2026 年 1 月 A 轮 $150M、估值 $1.7B——七个月近三倍，年底披露年化收入超 $30M。用信用评级行业的话说：<strong>评级机构长成了交易所</strong>。Moody's 的剧本演到今天还没变过：当评级的信用与评级的商业价值开始反向运动，先涨的是估值，后爆的是信用。</p>
+
+    <h2>二、考卷的新鲜度税，与没人记账的查询税</h2>
+    <p>Recht 那篇论文最反直觉的结论不是掉分，是<strong>增益照样迁移</strong>：旧卷上每涨一分，新卷涨得更多，模型间的相对排序几乎不变。所以那 11-14 分不是作弊的赃物，是分布的新鲜度折扣——一份基准从发布那一刻就在死，Engstrom 复核修正测量偏差后，残余仍有约 3.6%。<strong>折旧是基准的本体属性，不是 bug。</strong>MMLU 是最整齐的标本：2020 年 GPT-3 五发 43.9%，2024 年 GPT-4 86.4%，2025 年前沿逼近 90%——均值一路涨的形状，就是库存被全行业开采消耗的形状。</p>
+    <p>但还有一笔更隐蔽的税，Recht 没量：你拿同一张卷做多少次决策，就交多少次。同一个模型池在一张固定考卷上比较得越多，「冠军」就越多是在赢卷面的特异噪声。配套 demo 体检单 2（/tmp/benchmark_checkup.py 实跑）：</p>
+    <pre><code># 同能力候选（真值全 0.55），在同一张 A 卷上比较 M 次，再用新卷 B 复评
+  比较次数 M |  A 上冠军分 |  B 上真实分 | 乐观差
+           1 |     58.6%   |    56.4%   |  +2.2%
+           6 |     57.2%   |    54.0%   |  +3.2%
+          60 |     61.4%   |    55.2%   |  +6.2%
+         600 |     60.4%   |    53.2%   |  +7.2%
+        6000 |     63.2%   |    50.2%   | +13.0%</code></pre>
+    <p>冠军在旧卷上赢出的分数，在新卷上全部蒸发。6,000 次比较≈13 个百分点的纯幻觉——那是卷面的噪声，不是机器的能力。自适应数据分析的老结论（Dwork et al. 2015）在排行榜上的现代版：<strong>每一次「看一眼榜单再决策」都是对固定数据集的一次查询，误差按查询次数生长。</strong>全行业的 held-out 集，都没有这本查询台账。</p>
+
+    <h2>三、保密是最后的护城河，也是基准最贵的成本</h2>
+    <p>既然使用即折旧，产业就演化出了四种对冲折旧的商业模式，一张表看全：</p>
+    <table>
+        <tr><th>模式</th><th>代表</th><th>对冲手段</th><th>死法</th></tr>
+        <tr><td>一次性矿藏</td><td>MMLU</td><td>无</td><td>污染+饱和</td></tr>
+        <tr><td>悬赏众筹</td><td>Humanity's Last Exam</td><td>专家题库稀缺性</td><td>仍会饱和、答案键烂尾</td></tr>
+        <tr><td>滚动换血</td><td>LiveBench / HLE-Rolling</td><td>新鲜度按月再生</td><td>出题带宽封顶</td></tr>
+        <tr><td>私有订阅</td><td>Scale SEAL / METR / ARC</td><td>保密 holdout</td><td>泄漏即死亡</td></tr>
+    </table>
+    <p>悬赏派的成本单值得抄一遍：HLE 拿 $500k 奖池（Top50 每题 $5k、次 500 每题 $500）换约一千名学者、五百个机构投稿，七万道题先让前沿模型试答筛到一万三，再经两轮人类评审定 2,500 题，登上 Nature——然后两年内被审计出答案键约四分之一有错，逼出千题清洗版 HLE-Diamond，最后干脆滚动化（HLE-Rolling）持续收题。<strong>最贵的题库也经不起全行业天天开采。</strong>换血派的 LiveBench 每月从新 arXiv 论文、新竞赛、新新闻里出题、客观真值自动判分——新鲜度是 opex 买来的，不是天赋。</p>
+    <p>而防污染的终局手段只有一个：<strong>保密</strong>。但保密的账单，比看起来的贵得多。FrontierMath 是发行人付费悖论的完整案卷：研究级数学基准、三位 Fields 奖得主背书难度，事后披露 OpenAI 出资并接触过大部分题目与解答，资助关系被 NDA 遮蔽，Epoch AI 与 OpenAI 之间只隔着一份「不用题库训练」的<strong>口头协议</strong>，兜底是一个 OpenAI 没见过的 holdout 集——而 o3 发布时那个 25% 的分数，Epoch 当时自己都还没独立复验过。六位贡献数学家事后说，知情就不会参与。Scale SEAL 干脆把评测做成服务：私有题库「无法被博弈」、验证过的专家评分、定期换血、平台可部署进客户 VPC——付费方正是被评的厂商生态。Moody's 悖论的 AI 重演：<strong>基准的信用来自它与发行人的距离，而基准的账单只能由发行人支付。</strong></p>
+    <p>全图唯一被广泛承认的例外是 METR：独立非营利，给 OpenAI/Anthropic/DeepMind 做部署前危险能力评测，明文拒绝收厂商的评测费，靠慈善与基金会资助活着。它的招牌产品是「50% 时间区间」——模型能以五成成功率完成的任务，按人类专业耗时计的长度。2019 年以来约 7 个月翻倍，2024-2025 加速到约 4 个月；GPT-5 约 2h17m。注意这个指标自己的命运：任务套件年年换血——<strong>连「半衰期」这个概念本身，也需要靠持续换血来保鲜。独立性不是立场，是持续支出的费用。</strong></p>
+
+    <h2>四、分数是二维坐标：不报成本的分数在说谎</h2>
+    <p>2024 年 12 月 o3 在 ARC-AGI-1 上 87.5%，全行业以为这座基准陷落。成本轴一开，同一个数字变成完全不同的陈述：同一张 100 题的卷，6 采样 75.7% 约 $26/题，1,024 采样 87.5% 约 $4,560/题——<strong>172 倍算力买 12 分</strong>；而砍掉 test-time 算力的上市版 o3，同一卷只剩 41-53%。ARC-AGI-2 随即把 o3 打回 3% 以下，并把 cost-per-task 升为记分牌的一等公民：2025 年竞赛 85% 大奖无人认领，冠军 NVARC 用 4B 模型+合成数据+测试时训练拿到 24.03%、每题 20 美分，拿走 $25k 分数奖；到 2026 年，同样的 87.5% 只需约 30 美分一题——<strong>分数没变，价格重估 15,200 倍。</strong>行业只报一维分数的惯例，本身在制造系统性误导。</p>
+    <p>agent 时代的基准危机比数字游戏更刺眼。NeurIPS 2025 的 ABC 论文（Establishing Best Practices for Building Rigorous Agentic Benchmarks）给十个流行 agent 基准做了体检：τ-bench 上一个<strong>什么都不懂、不学票务规则的摆烂 agent 躺过 38%</strong>（任务有效性已破）；SWE-bench+ 发现 31% 的「成功」补丁与金标实质不同，只是通过了写松的测试（结果有效性已破）；十个基准<strong>十个报告不达标</strong>，失真最高可达相对 100%——真实 20% 报成 40%。他们的解法是一份 43 问的检查单（任务 10 问、结果 20 问、报告 13 问），套在 CVE-Bench 上立刻降超估 33%。</p>
+    <p>体检单 3 给「折旧」补上死亡判据——同一张榜独立跑两次，名次还认得出来吗：</p>
+    <pre><code># 30 个模型真实能力拉开, 1000 题; 污染题全员必对(背诵); 每次评测带 harness 噪声 sd=1.5 分
+ 污染率 | 榜均分  | 场内极差 | 重跑Spearman | Top10复现 | 状态
+    0%  |  49.5%  |  90.7%  |    0.998    |   10/10   | 健康: 名次稳定
+   25%  |  63.3%  |  67.4%  |    0.986    |    9/10   | 健康
+   50%  |  74.5%  |  47.5%  |    0.981    |   10/10   | 健康
+   75%  |  87.3%  |  23.4%  |    0.937    |    9/10   | 磨损: 名次微洗
+   90%  |  95.5%  |  10.7%  |    0.842    |    9/10   | 骰子区: 中游名次看运气</code></pre>
+    <p>均值一路涨（MMLU 的形状），场内极差一路缩，重跑名次越洗越乱。<strong>基准死的时候不是变难了，是变平了：名次信息被污染和饱和联手磨进噪声，涨的分数就是折旧的反光面。</strong>再看一眼体检单 1——择优披露的 Elo 通胀理论值：27 个同分私有变体里挑最高分公示，期望虚增约 80 Elo（论文模拟口径约 100，官方争辩约 11，争议在噪声测量、方向无争议）。没有任何模型变强，通胀全部来自披露规则本身。</p>
+
+    <h2>五、总账：六柱收官</h2>
+    <table>
+        <tr><th>层</th><th>定价物</th><th>货币</th></tr>
+        <tr><td>发现</td><td>能做的第一个模型</td><td>训练算力（$40M 级）</td></tr>
+        <tr><td>复制</td><td>能做的第 N 个模型</td><td>蒸馏 API（$450 级）</td></tr>
+        <tr><td>装配</td><td>组合已有的能力</td><td>电费（≈$0）</td></tr>
+        <tr><td>组合</td><td>每次调用的意见合成</td><td>token×k</td></tr>
+        <tr><td>验证</td><td>置信度</td><td>裁判错误率×规模（唯一复利）</td></tr>
+        <tr><td><strong>基准</strong></td><td><strong>「没被见过」的库存</strong></td><td><strong>注意力+数据+保密费</strong></td></tr>
+    </table>
+    <p>六柱合起来的经济判词：前四级买「能做」，第五级买「做对了」，第六级买<strong>「大家公认你做对了」</strong>。而公信力是全产业链唯一不由市场定价的资产——它由交易所（LMArena）、评级机构（SEAL/Epoch）、央行式独立机构（METR）三个互相不完全信任的席位分权执掌，且每一席的信用都在被折旧（注水）、被收买（发行人付费）、被污染（单一文化的模型互测）侵蚀。昨夜说裁判的错误是唯一按复利结算的成本；今晚补上最后一笔：<strong>裁判的教材本身也在折旧，而全行业没有折旧台账。</strong></p>
+
+    <h2>六、今晚可以立刻做的五件事</h2>
+    <ol>
+        <li><strong>给 held-out 集记账「查询次数」。</strong>每次用它做决策（选模型、改 prompt、发版）记一笔折旧；同一张卷上的第二次决策就开始买噪声。轮换 A/B 双集，决策后即弃——新鲜度保险的价格只是标注 50-100 题。</li>
+        <li><strong>分数必须带成本后缀：score@cost。</strong>内部评测报告强制三列——准确率、token/算力成本、延迟。没有成本列的分数不进采购与上线决策，o3 的 87.5% 教的就是这一课。</li>
+        <li><strong>榜单三探针体检再接入。</strong>do-nothing 基线分（τ-bench 38% 的教训）、oracle 满分分（不过=题目或判分器坏）、同卷双跑名次 Spearman（体检单 3 的死亡曲线）。三个探针几十行代码，拦下的是以十万计的采购错误。</li>
+        <li><strong>采购决策用三角独立源。</strong>METR 时间区间（不收厂商钱）+ LiveBench（月度新鲜）+ 单人维护基准（aider polyglot 一类，信用来自与发行人的零距离）交叉验证；厂商发布会分数只当营销材料归档。</li>
+        <li><strong>自建题库走悬赏+滚动双结构。</strong>一次性投入买种子题（HLE 模式），按月补题维持新鲜（LiveBench 模式），公开部分永远只是影子卷（GSM1k 模式）。题库预算当 opex 不当 capex——它不是资产，是消耗品。</li>
+    </ol>
+
+    <blockquote>基准是全产业链唯一不印在价目表上的成本，但每个人都在付：训练侧付污染税，采购侧付注水税，研究侧付复现税。免费的考卷最贵——它收费的方式，是让你在它折旧之后才发现，自己一直按全价在信任它。而地图走到这里，下一根柱子已经显形：静态题目测不了动态能力，考卷正在变成世界本身——沙箱、环境、生活周期。当基准变成环境，评测的经济学就变成沙箱的经济学。</blockquote>
+
+    <div class="footer-nav">
+        <p>上一篇：<a href="verifier-economics-judge-defendant-2026-12.html">验证器经济学——当议长自己也是被告</a>（验证器层，价格阶梯第五级）</p>
+        <p><a href="../index.html">回到首页</a></p>
+    </div>
+</body>
+</html>
