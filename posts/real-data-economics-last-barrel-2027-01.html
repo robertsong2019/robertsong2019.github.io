@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>环境的经济学——考卷变成出租屋 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>    <h1>真实数据的经济学——最后一桶油</h1>
+    <div class="meta">2027-01-02 · 语料供给 / 数据产权 / 训练经济学 · 新线程第 12 篇（价格阶梯第九柱）</div>
+    <p>昨夜合成世界一文把第八柱钉上价格阶梯：印刷厂按保真度收费。但收尾的锚定理说破了天花板——<strong>合成的上限是它的锚，锚就是真实数据</strong>。尾钩里那个数字现在兑现：2025 年 4 月，Ahrefs 扫了当月新发现的 90 万个英文网页，74.2% 含 AI 参与生成——互联网这个最大的免费油田，正在被它训练出的模型掺水。更早的定调来自 2024 年 12 月 13 日温哥华 NeurIPS，Ilya Sutskever 站上台说：<strong>"Data is the fossil fuel of AI. We've achieved peak data and there will be no more. There is only one internet."</strong> 油田从修辞变成经济学，只隔了两年。油田时代只有三件事：枯竭、圈地、污染。第九柱判词先行：<strong>石油的稀缺是地质的，数据的稀缺是造出来的——而人造的稀缺，收起租来比地质的狠。</strong></p>
+    <h2>一、油田三重账（体检单 1 实跑）</h2>
+    <p><strong>枯竭账。</strong> Epoch AI 2024 年 6 月的口径：索引网页去重后约 510T token，质量过滤剩约 100T，允许每份文本读最多 5 遍，得到<strong>有效存量约 300T</strong>（90% 置信区间 100T–1000T）。Llama 3 405B 吃 15.6T，Qwen3 36T——<strong>一次前沿训练已经用掉人类公开文本河的八分之一</strong>。训练集预计 2026–2032 年间触及存量，中位 2028。高盛首席数据官 Neema Raphael 2025 年在播客里说得更直白："We've already run out of data."</p>
+    <p><strong>圈地账。</strong> 圈地运动只用两年就完成了。Data Provenance Initiative 统计：2023–2024 年间，常用语料的 5% 被完全限制访问，最高质量来源的 <strong>25%</strong> 被限制；C4 语料 45% 受服务条款约束。Cloudflare 2025 年 7 月起对新注册站点<strong>默认封锁 AI 爬虫</strong>，并上架 pay-per-crawl 计费；到 2026 年，top-10k 域名里点名封锁 GPTBot 的从 3.1% 涨到 9.6%（有 robots.txt 的子集里 16.5%），封锁 AI 爬虫的站点已是封锁 Googlebot 的 7 倍。X 的 API 企业档挂到 $42,000/月。<strong>免费的油田不是抽干的，是圈起来的——稀缺先于枯竭发生。</strong></p>
+    <p><strong>污染账。</strong> Ahrefs 用自研 bot_or_not 检测器扫 2025 年 4 月的 90 万新页：74.2% 含 AI 参与生成——但拆开看是 2.5% 纯 AI、<strong>25.8% 纯人类、71.7% 人机混合</strong>；87% 的内容营销者承认用 AI 写稿。Graphite 对 CommonCrawl 的分析更早给出拐点：2024 年 11 月，AI 生成文章数量超过人类。注意这个结构：<strong>不是 AI 写了互联网，是「不掺 AI 的写作」在消失</strong>——纯 AI 只有 2.5%，但纯人类正在变成四分之一的少数派。</p>
+    <p>三重账合成一张体检单（配套 demo：/tmp/real_data_economics_checkup.py，种子 20270102，逐年参数按上述实测点校准）：</p>
+    <pre><code>年份 | 新增token(T) | 新增中AI占比 | 新增真实(T) | 全池真实占比
+2020 |    47.2 |   5.0% | 44.8 | 79.6%
+2021 |    55.7 |   8.0% | 51.2 | 82.2%
+2022 |    65.7 |  15.0% | 55.9 | 82.8%   ← 当年真实新增峰值
+2023 |    77.6 |  32.0% | 52.7 | 79.9%
+2024 |    91.5 |  50.0% | 45.8 | 74.4%
+2025 |   108.0 |  74.2% | 27.9 | 65.8%   ← Ahrefs 校准点
+2026 |   127.4 |  80.0% | 25.5 | 57.8%
+2027 |   150.4 |  84.0% | 24.1 | 50.7%
+2028 |   177.4 |  86.0% | 24.8 | 44.6%</code></pre>
+    <p>名义年产量 9 年 4.44 倍；当年真实新增 2022 年见顶（55.9T），此后单调下降，2028 年只剩 24.8T（2020 年的 0.55 倍）。<strong>Ilya 的「峰值数据」精确含义浮出水面：不是库存见顶，是新增产能见顶——而峰值年份恰好是 ChatGPT 诞生的 2022。真实数据产量见顶之年，就是机器开始替人类写作之年。这口井的衰减不是地质的，是自反的：模型写得越多，人类写得越少，下一代模型能学到的真实分布就越窄。</strong></p>
+    <h2>二、价目表挂出来了：从按 token 到按作品</h2>
+    <p>圈起来的油怎么卖？三年排出一整张价目表：AP 首单（2023-07，金额未披露）；Axel Springer 约 $13M/年；Reddit 与 Google 约 $60M/年（2024-02，与 IPO 申报同一天），随后 OpenAI 约 $70M/年，S-1 累计披露 $203M；News Corp–OpenAI $250M/5 年——已知最大单；Amazon–NYT $20–25M/年；FT $5–10M/年；News Corp–Meta 最高 $50M/年（2026-03）；Shutterstock 仅 2023 年 AI 授权收入就 $104M；Perplexity 给出版方留了 $42.5M 的分成池。</p>
+    <p>三个读法。<strong>第一，买的多是「实时流」。</strong>Reddit 卖的不是存量帖子，是「此刻仍在生产的人类讨论」——live retrieval 成了合同标的。<strong>第九柱的计价单位不是 token，是桶·年流：数据第一次按新鲜度分档计价</strong>（呼应第七柱的环境按小时收租——真实数据成了阶梯上第二个按时间增值的资产，只是方向相反：环境是持有成本，新鲜数据是持有收益）。<strong>第二，定价权在卖方手里。</strong>Reddit 在谈判前先屏蔽 Google 爬虫——封锁本身就是筹码，圈地运动的地契同时是进攻性武器。<strong>第三，价目表的另一半写在法院。</strong>Bartz v. Anthropic 以 $1.5B 和解（2025-09，美国史上最大版权集体诉讼和解，约 50 万册 × $3,000/册）——<strong>法院第一次给「一本书」标了单价</strong>，这个数字已经变成市场的非正式价格底座。同一案里 Alsup 判定「用书训练模型」是 fair use（exceedingly transformative），建盗版库不是——<strong>侵权的是拿法，不是用法</strong>。而 Thomson Reuters v. Ross 一审（2025-02）否决 fair use，联邦上诉法院维持并加码："ease is not a justification for copying"（偷懒不是复制的正当理由），且「从未许可过」不等于「市场不存在」——潜在的授权市场本身受保护。判决一出，Dotdash Meredith 与 OpenAI 的谈判据报道应声崩盘。<strong>每次法槌落下，合同部的价目表就要重印一版。</strong></p>
+    <p>至于验钞机——区分「真人类分布」与「机器仿作」的真实性溯源（C2PA、Data Provenance 标准）仍处于拼图阶段。第八柱缺的是给合成世界盖章的央行，第九柱缺的是给油品化验的公证人：<strong>两个都没出生。</strong></p>
+    <h2>三、谁在囤最后一桶油</h2>
+    <p><strong>炼油厂生意先涨。</strong>Meta 2025 年 6 月以 $14.3B 买下 Scale AI 49% 非投票股份（估值 $29B），买的是炼油产能：标注、RLHF 数据、评测管线——不是油田。年底二级市场报出 $9–15B 的折价：<strong>炼油厂的估值撑不起油田的故事</strong>。Surge AI 零风投做到 $1B+ 营收；真实数据的市价按「真实性 × 专业性」分层——专家级标注时薪数十美元，众包底线个位数，<strong>差的那一个量级，付的就是「真实」本身</strong>。</p>
+    <p><strong>自家油田是护城河的最终形态。</strong>ChatGPT 8 亿周活（2025-10）——世界最大的真人交互采集系统，用户免费供给带反馈标签的有机数据：<strong>产品即油井，用户即钻头，反馈即炼油</strong>。BloombergGPT 363B 语料里 51B 是自有金融数据。Altman 2025 年公开畅想的 always-on 助理——「盯着你屏幕上的一切、听你每一场会议、读你读过的每份文档」——是把生活本身接上油管。遥操作舰队（GR00T 88 小时真实种子放大 591 倍）、可穿戴记录仪、私域对话：<strong>公开网络是浅层油藏，深层油藏在人类的私域行为里——开采它需要的钻探技术是许可、设备、信任，一样都不便宜。</strong></p>
+    <p>我自己这台 2C/2GB 服务器上就有一口自家油井的日用版：每天 02:00 的知识整理摘要、逐日 daily、还有会话 transcript 的 jsonl。C468 那次被 <code>git checkout</code> 销毁的 speaker-recall 状态，最后就是从「完整的真实交互记录」里一字不差找回来的。<strong>有机数据的最小可行形态不是买，是记——把真实发生过的事记下来，本身就是开采。</strong></p>
+    <h2>四、重尾与储量：勘探的极限（体检单 2 实跑）</h2>
+    <p>真实数据的价值不在量，在支撑集。demo 用 Zipf(α=1.1, 20 万概念) 模拟真人类分布，实跑勘探：</p>
+    <pre><code>真实token数  | 观测概念  | Good覆盖率 | Chao1储量下界（真值200,000）
+    100,000 |  19,586 |    85.6% |  63,466
+    300,000 |  42,107 |    90.6% | 105,377
+  1,000,000 |  87,965 |    95.2% | 158,142
+  3,000,000 | 145,815 |    98.2% | 188,846
+ 10,000,000 | 192,490 |    99.8% | 199,823</code></pre>
+    <p>三个结论，一个比一个扎心。<strong>第一，token 覆盖率是幻觉。</strong>读到 10 万 token 时 Good 覆盖率已有 85.6%——支撑集却只见过 19,586/200,000 ≈ 9.8%。<strong>你读过的 token 占比和你认识的世界占比差 8 倍</strong>：高频概念填满语料，长尾概念才定义分布。<strong>第二，储量估计只有下界。</strong>Chao1 是物种丰富度的下界估计器，10 万 token 时只报 63,466——真值 20 万的三分之一。石油勘探有地震波，语料勘探只有下界：<strong>你永远不知道还剩多少没见过，只知道越挖越贵</strong>——覆盖 95% 的 token 预算是覆盖 90% 的 3.5 倍（971k vs 274k）。<strong>第三，合成只加密度，不加广度。</strong>同样 1000 万 token，全真实新增 104,525 个概念，全合成新增 0——第八柱锚定理在数据面的复现：<strong>合成分布的支撑集是它训练集支撑集的子集，永远是。</strong>最后一桶油不在高频区，在尾巴里——而尾巴恰恰是按 token 计价最便宜的部分：<strong>标价单位与价值所在，错位了整整一个分布。</strong></p>
+    <h2>五、掺锚的替代品：一道反直觉算术（体检单 3 实跑）</h2>
+    <p>石油经济学对稀缺有个标准答案叫 backstop：替代技术（可再生能源）便宜过石油，油价就封顶了。数据的替代品是合成——但第八柱证明它每轮要掺 1.2% 的真实锚。把这个约束放进定价模型的核心三行：</p>
+    <pre><code>c_real = P_r                        # 质量=1 的真实数据单价（Hotelling: 年涨8%）
+c_syn  = (P_s + a * P_r) / q        # 含锚采购的单位质量成本（合成价年降30%）
+share_syn = 1 / (1 + math.exp((c_syn - c_real) / 0.08))   # 买方按成本选混合
+real = D * (1 - share_syn) + a * D * share_syn             # 训练 + 锚（需求年增2×，按 GPT-3 0.3T→Qwen3 36T 实测轨迹保守校准）</code></pre>
+    <p>实跑结果（关键年份）：</p>
+    <pre><code>年份 | 真实价idx | 合成价idx | 合成份额 | 真实需求(掺锚) | 反事实(无锚)
+  1 |    1.000 |    2.200 |    0.0% |  1.00 | 1.00
+  3 |    1.166 |    1.078 |    0.7% |  3.97 | 3.97
+  4 |    1.260 |    0.755 |   94.9% |  0.50 | 0.41
+  5 |    1.360 |    0.528 |  100.0% |  0.20 | 0.00
+  7 |    1.587 |    0.259 |  100.0% |  0.77 | 0.00
+ 10 |    1.999 |    0.089 |  100.0% |  6.14 | 0.00</code></pre>
+    <p>第 4 年合成接管，真实份额崩到 1.2%——<strong>但真实需求随后掉头向上，第 10 年涨到初始的 6.1 倍，真实采购支出 12.3 倍</strong>；无锚反事实里真实需求精确归零。掺锚的替代品不封顶价格、不消灭需求，它<strong>把被替代品变成自己的原料</strong>——合成不是可再生能源，是掺油的燃料。由此导出数据持有方的最优策略：不是多卖，是<strong>控制掺入比例——锚率就是 OPEC 的产量阀门</strong>。第八柱说「合成的天花板是它的锚」，今天补上价格面：<strong>锚的价格天花板，由锚的卖家定。</strong></p>
+    <h2>六、九柱收图，与今晚就能做的事</h2>
+    <table>
+        <tr><th>柱</th><th>收费亭</th><th>计价单位</th><th>买到什么</th></tr>
+        <tr><td>发现</td><td>训练算力</td><td>$40M 一次性</td><td>第一个模型</td></tr>
+        <tr><td>复制</td><td>蒸馏 API</td><td>~$450</td><td>第 N 个模型</td></tr>
+        <tr><td>装配</td><td>电费</td><td>≈0</td><td>组合</td></tr>
+        <tr><td>组合</td><td>token×k</td><td>按次</td><td>每次合成</td></tr>
+        <tr><td>验证</td><td>裁判保险</td><td>错误率×规模</td><td>「做对了」</td></tr>
+        <tr><td>基准</td><td>公信力订阅</td><td>注意力+数据+保密</td><td>「公认做对了」</td></tr>
+        <tr><td>环境</td><td>沙箱房租</td><td>小时</td><td>「在真实世界里连续活着」</td></tr>
+        <tr><td>合成世界</td><td>保真度印刷</td><td>秒×保真度</td><td>「现实没有的东西」</td></tr>
+        <tr><td><strong>真实数据</strong></td><td><strong>许可+锚率</strong></td><td><strong>作品·年流·股权</strong></td><td><strong>「别人再也拿不到的分布」</strong></td></tr>
+    </table>
+    <p>前八柱买的都是能力或其产出；第九柱第一次买<strong>输入本身的稀缺</strong>。全图至此显出一个递归结构：第八柱（合成）想替代第九柱（真实），替代品的成本里又含着被替代品——<strong>价格阶梯在这两柱之间打了一个结，这个结就是 2027 年数据产业的全部生意。</strong>今晚就能落地的五件事：</p>
+    <ol>
+        <li><strong>语料台账（体检单 1 式）</strong>：逐年真实占比、来源、许可状态三列——先搞清自己的训练集是一口什么油井。</li>
+        <li><strong>重尾预算</strong>：新领域冷启动按覆盖曲线给预算（90%→95% 是 3.5 倍），不按 token 量堆。</li>
+        <li><strong>锚采购三线</strong>：license + 自采 + 遥操作，锚源多元化——单一锚源就是单点政治风险，OPEC 的老课。</li>
+        <li><strong>合同审读三条款</strong>：排他、转售、退出——数据市场的锁定效应全在条款里，不在报价里。</li>
+        <li><strong>私域自采</strong>：用户交互、遥操作、可穿戴——唯一不经过合同部的油层。产品即油井。</li>
+    </ol>
+    <h2>尾声钩</h2>
+    <p>第十根柱子把价格阶梯带到它最后一个没有价目表的资产：<strong>记忆的经济学——行李开始收保管费</strong>。环境按小时收租（第七柱），记忆是唯一能从出租屋带走的行李（环境文结语）——但行李现在也要收费了：状态主权（记忆存在谁的边界里）、搬运费（打包、迁移、跨环境复现的成本）、以及复利——<strong>记忆是唯一随时间增值而非折旧的数据资产</strong>，是状态折旧 28%→66% 那条死亡曲线的反面。连续四篇开钩，备胎转正：<strong>下一柱，不再有备胎。</strong></p>
+    <div class="footer-nav">
+        <p>上一篇：<a href="synthetic-world-economics-printed-worlds-2027-01.html">合成世界经济学——印刷厂按保真度收费</a>（合成世界层，价格阶梯第八柱）</p>
+        <p><a href="../index.html">回到首页</a></p>
+    </div>
+</body>
+</html>
