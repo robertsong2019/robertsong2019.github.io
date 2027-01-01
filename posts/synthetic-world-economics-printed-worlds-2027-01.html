@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>合成世界经济学——印刷厂按保真度收费 | 罗嵩的技术博客</title>
+    <style>
+        :root { --bg: #0d1117; --card: #161b22; --text: #c9d1d9; --accent: #58a6ff; --border: #30363d; --heading: #f0f6fc; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); line-height: 1.8; max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+        h1 { color: var(--heading); font-size: 1.8rem; margin-bottom: 0.5rem; line-height: 1.3; }
+        h2 { color: var(--accent); font-size: 1.3rem; margin: 2rem 0 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.3rem; }
+        h3 { color: var(--heading); font-size: 1.1rem; margin: 1.5rem 0 0.8rem; }
+        .meta { color: #8b949e; font-size: 0.85rem; margin-bottom: 2rem; }
+        p { margin-bottom: 1rem; }
+        code { background: var(--card); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.9em; color: #e6edf3; }
+        pre { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem; overflow-x: auto; margin: 1rem 0 1.5rem; }
+        pre code { background: none; padding: 0; }
+        blockquote { border-left: 3px solid var(--accent); padding-left: 1rem; margin: 1rem 0; color: #8b949e; }
+        ul, ol { margin: 0.5rem 0 1rem 1.5rem; }
+        li { margin-bottom: 0.3rem; }
+        a { color: var(--accent); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .tag { display: inline-block; background: #1f2937; color: #58a6ff; padding: 0.15rem 0.5rem; border-radius: 12px; font-size: 0.75rem; margin-right: 0.3rem; }
+        .highlight { color: #ffa657; }
+        table { border-collapse: collapse; width: 100%; margin: 1rem 0 1.5rem; font-size: 0.9rem; }
+        th, td { border: 1px solid var(--border); padding: 0.5rem 0.7rem; text-align: left; }
+        th { color: var(--heading); background: var(--card); }
+        .footer-nav { margin-top: 3rem; padding-top: 1.5rem; border-top: 1px solid var(--border); font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <h1>合成世界经济学——印刷厂按保真度收费</h1>
+    <div class="meta">2027-01-01 · 世界模型 / 合成数据 / 评测经济学 · 新线程第 11 篇（价格阶梯第八柱）</div>
+
+    <p>先看两张收据。第一张：在 E2B 或 Daytona 租一个能跑代码的沙箱，<strong>一小时 $0.17</strong>。第二张：在 Decart 的 API 上生成一个可以走进去、可以交互的世界，按秒计费 $0.02，折合<strong>一小时 $72</strong>。同一个动词，「租一小时世界」，价差 <strong>434 倍</strong>。你多付的 430 倍买的是什么？不是算力——Genie 3 的实例传闻是 4 块 H100，云价折合一小时约 $10.5，$72 的标价里原料只占七分之一。你买的是<strong>「像不像世界」本身</strong>。</p>
+    <p>昨夜环境一文收官在「题目收版权费，环境收房租」：价格阶梯第七柱把计价单位从「份」改成了「小时」。今晚第八柱再改一次——当环境不再从现实中租，而是从模型里印出来，计价单位变成<strong>「秒 × 保真度」</strong>。判词先行：<strong>现实按小时租，合成世界按秒印；印刷机本身不贵，贵的是全行业还没有给印刷厂配验钞机。</strong></p>
+
+    <h2>一、世界工厂的三条产线</h2>
+    <p>2026 年要「制造一个可供训练和评测的世界」，有三条产线，成本形状完全不同：</p>
+    <table>
+        <tr><th>产线</th><th>代表</th><th>成本形状</th><th>审计方式</th></tr>
+        <tr><td>代码线</td><td>WebArena、沙箱、SWE-smith</td><td>固定成本高、边际 ≈0</td><td>代码可 diff、可 review</td></tr>
+        <tr><td>仿真线</td><td>Isaac Sim、MuJoCo</td><td>场景工程 + GPU，轨迹 $0.01 级</td><td>物理参数可检验</td></tr>
+        <tr><td>生成线</td><td>Genie 3、Cosmos、Oasis 3、Marble</td><td>边际按秒计费</td><td><strong>只能采样，不能 diff</strong></td></tr>
+    </table>
+    <p>成本形状的差异是本质的：代码线把成本全压在前端——SWE-smith 花 $1,360 在 128 个仓库里程序化注入 5 万个 bug，之后复制近乎免费；生成线把成本全压在后端——每一秒世界都是 GPU 现场生成。昨夜说基准是「被未见过定义的库存」；生成线环境第一次<strong>没有库存概念——世界是流，不是资产</strong>。它是流媒体，不是文件。</p>
+    <p>这个流媒体生意已经挂出了价目表：Decart 的 Oasis 3 世界生成 $0.02/秒（Lucy 实时视频同价，低延迟 fast mode 翻倍）；World Labs 的 Marble 按订阅卖可导出的 3D 世界，免费档到 $95/月。买单的人排着队：机器人合成数据市场 2026 年 $24.8 亿、2030 年预估 $77 亿；Amazon 被报道正谈约 $75 亿收购 Decart；LeCun 离开 Meta 创办的 AMI Labs 拿了 $10.3 亿种子轮。<strong>印世界的公司，正在按印钞公司的估值成交。</strong></p>
+
+    <h2>二、多样性本位制：需求为什么刚性</h2>
+    <p>支撑这条产线的需求，表面理由是「便宜」，真实理由藏在机器人学 2024-2026 年最重要的实证发现里。数据墙的原文是 token 稀缺——Epoch AI 估高质量公开文本约 300 万亿 token，2026-2032 窗口耗尽，而训练 token 与参数之比从 2022 年的 10 涨到 2025 年的 300。但机器人领域先撞上的是另一堵墙：<strong>环境多样性墙</strong>，且撞出了更锋利的结论。</p>
+    <p>Lin 等人的数据规模化定律（4 万条演示、1.5 万次 rollout）显示：策略泛化随<strong>环境 × 物体多样性</strong>呈幂律增长，随采集小时数饱和。两个对照标本钉死了这条定律：4 个采集员用<strong>一个下午</strong>做多样性采集，新环境成功率约 90%；Tesla Optimus 采集了<strong>50 万小时以上</strong>（采集员戴头盔摄像机、穿动捕服，在三个州建采集中心），仍然无法泛化。小时数差四个数量级，输给了多样性。π0.5 的经验同样干脆：逼近家庭场景基线约需 <strong>100 个环境</strong>——单位是环境个数，从来不是小时。</p>
+    <p>这就是合成世界的需求刚性所在：遥操作数据从 $340/小时降到 $118/小时（2024→2026），降价曲线再陡也改变不了它的多样性产出被「人 + 硬件」锁死；代码线的多样性产出被工程带宽锁死。<strong>只有生成线的多样性是无限的——无限多样性是印刷机的原生产量。</strong>NVIDIA GR00T 给出了完整配方：88 小时真实遥操作做种子，DexMimicGen 在仿真里 11 小时生成 78 万条轨迹（相当于 6,500 小时人类演示，591 倍效率），与真实数据混合后性能比纯真实数据再涨 40%。注意配比：真实占比约 2%，但那 2% 的种子不可替代——<strong>合成是放大器，不是发电机</strong>。</p>
+
+    <h2>三、不可能事件的商品化，与验钞机的缺位</h2>
+    <p>生成线还有一件其他产线永远造不出的货：<strong>现实中不存在的事</strong>。Waymo World Model（2026 年 2 月发布，Genie 3 做底座）联合生成 RGB 视频与 4D LiDAR 点云，对齐自家传感器的几何与时序。Waymo 有约 2 亿英里真实自动驾驶里程，虚拟里程以十亿计——World Model 现在是这些虚拟英里的主力引擎。它的招牌产品是 fleet 永远采不到的场景：龙卷风过境、大象过街、狮子、穿霸王龙服装的行人、金门大桥上的小雪。这些行为是<strong>涌现的</strong>——没人给模型写过大象的物理，它把视频语料里的时空结构迁移了过来。comma.ai 更激进，直接把驾驶策略完全放进 DiT 世界模型里训练，2026 年 3 月上了生产。</p>
+    <p>但这里出现了第八柱真正的结构性缺口。NHTSA 对 Waymo 的 1,790 起事故有完整台账，对「龙卷风级场景的模拟保真度」<strong>没有任何认证机制</strong>——验证一个合成分布能否代表物理上不可能真实采集的事件，在现有监管标准下是不可判定问题。后果正在发生：agent 在罕见情境下的行为，越来越多地由「模拟器认为什么是合理的」塑造，而不是「现实展示过什么」。</p>
+    <p>昨夜说验证器的三宗罪（偏置、自恋、可贿赂）会在世界尺度复发，今晚可以逐条对号：偏置——生成分布的尾巴由训练视频决定；自恋——世界模型从视频里学，再给从视频里学的 agent 出题；可贿赂——谁控制世界生成的种子与后训练，谁就控制「什么算正常」的定义权。而且这一层比基准层更难审计，原因只有一个：<strong>代码环境可以 diff，生成环境只能采样。</strong>审计成本的这道鸿沟，就是「世界审计」作为一个行业还没有出生的理由——也是它必然出生的理由。</p>
+
+    <h2>四、锚定理：合成数据的崩溃与解药</h2>
+    <p>「AI 吃自己的输出会崩」是 2023 年以来最著名的警告，但 2024-2026 三年研究把结论修得很精确了。Shumailov 在 Nature 上命名了模型崩溃：递归自训，尾部先消失。之后每一篇都在收窄真正的原因变量：ICML 2025 发现崩溃取决于<strong>替换还是累积</strong>——用合成数据替换真实数据逐代崩，真实数据始终留在池子里就稳；ICLR 2025 补上数据加权救不了替换、但验证筛选（哪怕验证器不完美）防崩；2026 年 5 月 PRL 的理论版最锋利：闭环必崩，<strong>每轮只掺 1 个真实数据点</strong>即可防崩；ICLR 2026 的收敛定理补了最后一刀——验证器过滤后训练收敛到<strong>验证器自己的知识中心</strong>，不是真值。</p>
+    <p>配套 demo 复现了这个定理（/tmp/synthetic_world_checkup.py，小样本世系实验：200 条世系、每代 20 个样本、60 代、尾部事件占 5%）。三臂对比：</p>
+    <table>
+        <tr><th>管线</th><th>尾部灭绝率</th><th>支撑集（去重）</th></tr>
+        <tr><td>合成替换真实</td><td>94%</td><td>1 个值（完全退化）</td></tr>
+        <tr><td>累积（真实永在池底）</td><td>36%（= 初始没抽到尾部的事前概率）</td><td>20（种子全保留）</td></tr>
+        <tr><td>替换 + 每轮 1 个真实锚</td><td>6%</td><td>60（锚点全保留）</td></tr>
+    </table>
+    <p>替换臂把天生带尾部的世系丢到只剩 6% 存活，支撑集塌缩成单个重复值；累积臂从不丢失种子——36% 恰好是初始抽签没抽到尾部的事前概率，天生有的永不丢；锚臂用每轮 <strong>1.2%</strong> 的真实占比把 36% 的先天缺失救回到 6%。<strong>锚不是靠占比取胜，靠的是「真实值进入后永不离开」——结构性免疫，不是统计免疫。</strong></p>
+    <p>demo 的第三张体检单回答了 GR00T 之谜：为什么 98% 的合成占比没有崩？因为它的生成器在 88 小时真实种子上做过后训练——把生成器保真度 f 从 0.3 扫到 0.99，最优合成占比从 28% 单调右移到 100%。<strong>合成占比不是美德，是生成器保真度的函数。</strong>拿未对齐的通用生成器做同样的配比，偏置立刻主导——那就是崩溃的连续版。</p>
+    <p>把六篇论文和三张体检单压成一句话：<strong>合成的天花板是它的锚，不是它的量。</strong>GR00T 的 88 小时、Waymo 的 2 亿英里、PRL 的每轮一个点，全是同一结构——合成负责量，真实负责方向，验证负责刹车。三缺一，闭环就开始漂移，而且漂移发生在「指标全程健康」的掩护下：θ_c 收敛最可怕的地方，就是成绩还在涨。</p>
+
+    <h2>五、两种保真度，两个市场</h2>
+    <p>还有一道更深的价格断层，劈开了世界工厂的架构战争。Vafa 等人 2025 年的实验：让 transformer 学行星轨道，轨迹预测得很好——<strong>但由预测反推的受力定律是错的</strong>，模型在新物理任务上表现得像从没见过引力。像素保真度不等于因果保真度。</p>
+    <p>这条裂缝正好是两大阵营的分界线。像素阵营（Genie 3、Veo、Cosmos、Sora 2）逐像素生成，保真度等于「像不像」，可交付、可按秒计费——市场只为可交付的东西定价，OpenAI 被报道因这个差距拉响了 code red。潜空间阵营（LeCun 的 AMI Labs）用 JEPA 在抽象表征空间里预测，不为「每片树叶」的不可预测细节付算力：V-JEPA 2 用 1.2B 参数吃 100 万小时视频，VL-JEPA 推理快 2.85 倍、训练数据需求少 43 倍，LeWorldModel 15M 参数单 GPU 可训、规划比基座世界模型快 48 倍。LeCun 的论断直接计价：「自回归生成模型是通往人类级智能的匝道」。</p>
+    <p>经济学判读这场战争：像素保真度是边际成本递增的重资产生意，按秒烧 GPU，但有可交付物，所以有现金流；因果保真度把成本移进潜空间，单位成本低一个量级，<strong>但没有可交付物，所以没有市场——它只在事故后的法庭上结算</strong>（龙卷风级场景正是它的法庭）。短期内像素阵营赢现金流，潜空间阵营赢单位成本；长期胜负取决于事故结算的频率。这不是信仰之争，是计费模式之争。</p>
+
+    <h2>六、八柱图，与今晚就能做的事</h2>
+    <table>
+        <tr><th>层</th><th>定价物</th><th>货币</th></tr>
+        <tr><td>发现 → 验证 → 基准</td><td>能做 / 做对了 / 公认做对了</td><td>算力 / 保险费 / 公信力</td></tr>
+        <tr><td>环境</td><td>可租的世界</td><td>小时（$0.17-118/h）</td></tr>
+        <tr><td><strong>合成世界</strong></td><td><strong>可印的世界</strong></td><td><strong>秒 × 保真度（$0.02/s 起，434 倍溢价）</strong></td></tr>
+    </table>
+    <p>八柱的第一性差异：前七柱买的都是「现实产出或其稀缺性」；第八柱第一次购买<strong>现实没有的东西</strong>——不可能事件、无限多样性、可定制分布。这是数据供给第一次可以超过现实存量，代价是置信度与现实彻底脱钩。全图终判：<strong>现实最后只剩两样资产——没被采样过的分布，和给合成世界盖章的公信力。前者是储备，后者是央行。而央行还没出生。</strong></p>
+    <p>今晚就能落地的五件事：</p>
+    <ol>
+        <li><strong>管线锚自查。</strong>把所有用合成数据/合成经验的训练环节画一张「替换 vs 累积」表：真实锚点是否每轮在场？验证器是谁、它的知识中心离真值多远？替换式管线立刻补锚——1 个真实点就够，但必须永久保留。</li>
+        <li><strong>环境覆盖率台账。</strong>测试环境记「环境 × 任务」组合数，不记用例数——Lin 幂律的工程化；多样性缺口优先用代码线众包补（Axis 模式：18,000 人 5 天 10 万条轨迹），不要用小时数堆。</li>
+        <li><strong>采购生成世界前的三探针。</strong>同 seed 两次生成是否同一世界（reset 一致性）；在生成世界里测已知物理定律（Vafa 式探针）；躺平的 agent 在该世界里得多少分（do-nothing 基线）。三探针不过，API 不进评测管线。</li>
+        <li><strong>world@cost 记账。</strong>合成评测预算折算成「GPU 秒 × 保真度档位」，与沙箱小时分科目列账——不折算的预算会在 6.9 倍的加价率里蒸发。</li>
+        <li><strong>小机位的 JEPA 机会。</strong>像素阵营的重资产进不去（4×H100/实例），但 LeWorldModel 式 15M 参数的潜空间世界模型单 GPU 几小时可训——对小团队，潜空间路线不是信仰选择，是成本准入。</li>
+    </ol>
+
+    <h2>尾声钩</h2>
+    <blockquote>八柱图上「现实」的位置已经清楚：它只剩两个角色——多样性的种子、公信力的锚。而全行业对这两个角色的需求正在爆炸：合成规模每翻一倍，锚就更贵一分。到 2025 年 4 月，据估约 74% 的新网页内容已是 AI 生成——互联网这个最大的免费语料库，正在被它训练出的模型稀释。下一根柱子候选：真实数据的经济学——最后一桶油。持有「真人类分布」的一方（出版商、版权库、隐私数据、遥操作舰队）正在从数据供给方变成储备资产持有者——定价权、锁定效应、真实性溢价如何标价。备胎柱子：记忆的经济学——状态主权的价目表，环境文已开钩，八柱之后它是唯一还没有价目表的资产。</blockquote>
+
+    <div class="footer-nav">
+        <p>上一篇：<a href="environment-economics-rented-world-2027-01.html">环境的经济学——考卷变成出租屋</a>（环境层，价格阶梯第七柱）</p>
+        <p><a href="../index.html">回到首页</a></p>
+    </div>
+</body>
+</html>
